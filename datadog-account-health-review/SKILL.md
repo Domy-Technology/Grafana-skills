@@ -4,19 +4,21 @@ description: >-
   Revisão completa de saúde e boas práticas de contas Datadog pela Domy via
   Datadog MCP e GitHub MCP (sem Bits AI nem IA nativa da Datadog), cobrindo
   todas as 30 boas práticas (BP-01 a BP-30), investigações aprofundadas com
-  diagramas de hipóteses para achados Críticos, Altos e anomalias de APM, e
-  score de maturidade por serviço, entregue em Grafana Page nativa
-  (React/TypeScript com tema e componentes nativos do Grafana, abas Relatório
-  e Verificações). Use para auditoria completa de contas Datadog, Agents/CVEs,
-  segurança, scanners/AAP, monitores, SLOs, Watchdog, APM, hosts, consumo,
-  logs, Synthetics, RUM, Kubernetes, dashboards ou Software Catalog.
+  diagramas Mermaid completos (fluxo e árvore de hipóteses) para achados
+  Críticos, Altos e anomalias de APM, e score de maturidade por serviço,
+  entregue em Grafana Page nativa (React/TypeScript com tema e componentes
+  nativos do Grafana em 6 abas dedicadas: Resumo Executivo, Score & Maturidade,
+  Investigações, Achados, Cobertura & Infra e Verificações). Use para auditoria
+  completa de contas Datadog, Agents/CVEs, segurança, scanners/AAP, monitores,
+  SLOs, Watchdog, APM, hosts, consumo, logs, Synthetics, RUM, Kubernetes,
+  dashboards ou Software Catalog.
 compatibility: >-
   Requer Grafana Assistant com Datadog MCP Server (somente leitura), GitHub MCP
   Server (para CVEs do Agent e leitura de código), Grafana Pages (runtime
   nativo React/TypeScript) e Node.js para validação automatizada.
 metadata:
   author: Domy
-  version: "3.0"
+  version: "3.1"
   language: pt-BR
 ---
 
@@ -148,13 +150,11 @@ Confira **1 a 1** todas as 10 categorias e todas as **30 BPs** antes de prossegu
    - (3) **3 a 5 hipóteses efetivamente testadas** com queries/ferramentas reais desta coleta (mesmo rigor da Trilha APM), registrando cada teste em `verificacoes`;
    - (4) Conclusão (**Conclusiva** / **Inconclusiva**), confiança, causa raiz, o que falta e plano de ação priorizado.
 
-### Diagramas obrigatórios em TODA investigação
-- **Diagrama de Hipóteses (obrigatório em 100% das INVs — Trilha APM e Trilha Infra/Segurança/Alertas):**
-  - **Na Page:** renderize um **diagrama visual interativo** (fluxo/árvore SVG ou componente gráfico nativo usando tokens de cor semânticos do `GrafanaTheme2`) representando `Sintoma/Achado Quantificado → H1..Hn (cada nó exibe ID, título, badge semântico Confirmada / Descartada / Inconclusiva e evidência curta) → Causa Raiz → Ações`. Clicar em qualquer nó de hipótese abre o painel de detalhes com pergunta, ferramenta/query completa, evidência detalhada e fonte.
-  - **No chat:** gere um diagrama **Mermaid** (`flowchart TD` ou `flowchart LR`) com a árvore de hipóteses de cada INV (nós estilizados por resultado e evidência resumida).
-- **Diagrama de Fluxo do Trace (obrigatório nas INVs de Trilha APM):**
-  - **Na Page:** diagrama visual do caminho crítico do trace (root span, chamadas agrupadas/N+1, spans lentos/erro e desfecho).
-  - **No chat:** diagrama **Mermaid** do fluxo do trace.
+### Diagramas Mermaid obrigatórios em TODA investigação
+- **Renderização na Page:** utilize a biblioteca `mermaid` (`mermaid.initialize` sincronizada ao tema Light/Dark ativo de `GrafanaTheme2` e `mermaid.render()` em container limpo com scroll horizontal e botão `'Copiar Mermaid'`). **Fallback seguro:** somente se o sandbox impedir instalar `mermaid`, renderize um diagrama SVG estruturado equivalente (mesmos nós, setas e cores semânticas) + botão `'Copiar código Mermaid'` — **nunca** exiba texto cru de Mermaid ou mensagem de erro na Page.
+- **Dois diagramas Mermaid completos por INV (tanto na Page quanto no chat):**
+  1. **Fluxo Completo da Investigação / Trace (`flowchart LR` ou `sequenceDiagram`):** na Trilha APM, mostre cliente → root span → serviços/bancos a jusante, chamadas repetidas N+1 agrupadas (`12× mongodb.query`), latência/status em cada nó, destaque semântico para erros e gargalos até o desfecho; na Trilha Infra/Segurança/Alertas, mostre a cadeia causal completa (`Origem/Evento → Componentes/Ativos afetados → Barreira ausente/falha → Impacto operacional`).
+  2. **Árvore Completa de Hipóteses (`flowchart TD`):** `Sintoma/Achado Quantificado → H1..Hn` (nós com ID, título, status colorido `Confirmada` / `Descartada` / `Inconclusiva` e evidência numérica curta) `→ Causa Raiz → Ações`. Logo abaixo dos diagramas, exiba os **cards detalhados de cada hipótese** (pergunta, ferramenta/query completa em bloco monospace, evidência numérica, fonte e veredito).
 
 ---
 
@@ -195,51 +195,95 @@ Cada ficha DEVE ser redigida em PT-BR consultivo completo (proibido resumo de 1 
 Consolide os dados da auditoria em `/tmp/dd-audit/report.json` e rode um script Node validando **100% dos critérios abaixo**. Se qualquer verificação falhar, **corrija, re-colete o que faltou e reexecute o Gate antes de avançar para a Page**:
 1. **Cobertura 30/30:** `boasPraticas.length === 30`; todas as 30 BPs (`BP-01`..`BP-30`) presentes em `verificacoes`; `qtdAchados` exato por BP; todo `NV` possui justificativa real e consta em `naoVerificavel`.
 2. **Profundidade das fichas:** toda ficha em `findings` cumpre todos os mínimos de 4.2 (`oQueE >= 100`, `porQueImporta >= 100`, `oQueEncontramos >= 100`, `impacto >= 60`, `comoCorrigir >= 150`, `comoValidar >= 60`, `evidencias.length >= 2`, `referencias.length >= 1`, `recursos.length >= 1` no formato `{tipo, nome, detalhe}`).
-3. **Investigações e diagramas:** todo achado Crítico e todo serviço APM elegível (mais Altos priorizados até o teto de 8) possui `INV` correspondente; toda `INV` tem `hipoteses.length >= 3` (todas com `pergunta`, `teste`, `evidencia`, `fonte`, `resultado`) e estrutura completa para o **diagrama de hipóteses**; toda `INV` de Trilha APM tem `fluxo.nos.length >= 4` (3–5 traces reais analisados).
+3. **Investigações e diagramas Mermaid:** todo achado Crítico e todo serviço APM elegível (mais Altos priorizados até o teto de 8) possui `INV` correspondente; toda `INV` tem `hipoteses.length >= 3` (todas com `pergunta`, `teste`, `evidencia`, `fonte`, `resultado`), código Mermaid válido para o **fluxo completo da investigação** (`mermaidFluxo`) e para a **árvore de hipóteses** (`mermaidHipoteses`); toda `INV` de Trilha APM tem `fluxo.nos.length >= 4` (3–5 traces reais analisados).
 4. **Integridade, não duplicidade e score:** IDs únicos em `findings`; sem `INV-*` em `findings`; sem duplicação `bp`+`recursos` nem INV `servico/alvo`+causa; totais=KPIs=`findings.length`; todo ID citado em `exec` e `matriz` existe; Watchdog = `story_key` distintos; recálculo independente do score confirma igualdade com achado BP-30, `exemplo` e `plano`.
 5. **Higiene e privacidade:** `grep` negativo para `'execução anterior'`, `'recoleta'`, `'mudou desde'`, datas antigas, tokens, senhas, CPFs, e-mails completos de pessoas, IPs completos de clientes e URLs públicas de dashboard.
 
 ---
 
-## Fase 5 · Construção da Grafana Page Nativa, Validação Visual e Entrega
+## Fase 5 · Construção da Grafana Page Nativa (6 Abas), QA Visual e Entrega
 
-### 5.1 Estrutura da Page nativa (React/TypeScript + `@grafana/ui` / `GrafanaTheme2`)
-Construa a Page usando **exclusivamente componentes e tokens nativos do Grafana Pages** (cores semânticas `theme.colors.error`, `warning`, `info`, `success`, `background`, `text`, `border` — zero customização de tema Datadog). Organize livremente os componentes React, garantindo obrigatoriamente:
-- **Cabeçalho:** `'Domy · Datadog Account Health Review · {mcpName}'`, metadados (conta, MCP Server, data da coleta, `'Elaborado pela Domy'`), exportação CSV (`achados-{mcpSlug}-{aaaammdd}.csv`, `verificacoes-...`, `maturidade-...`) e impressão/PDF limpa (expandindo as 2 abas e acordeões).
-- **2 Abas nativas (`TabsBar` / `Tab`):**
-  - **Aba 1 · Relatório (ordem fixa):**
-    1. **Resumo executivo (no topo):** KPIs (Score + nível + `mediaSimples`, total e contagem por severidade clicável para filtrar achados, INVs Conclusivas/Inconclusivas) + principais riscos com links para achados/INVs.
-    2. **Gráficos:** achados por severidade e categoria × severidade (respeitando tokens do tema Grafana).
-    3. **Maturidade de observabilidade:** score da conta + `mediaSimples` + alerta de `concentracaoHits` (> 70%) + 4 pilares + bloco `'Como calculamos'` com tabela `CRIT` e `exemplo` + tabela `'Plano para o próximo nível'` + tabela por serviço (menor→maior) + botão CSV.
-    4. **Matriz de cobertura por serviço:** 18 colunas (`Serviço | Score | Erro | Latência | SLO | Synthetics | Watchdog 30d | INV | Logs↔Trace | DBM | Repositório | Propagação | Runtime | Profiler | Deploys | AAP | Catálogo | Dashboard`) com rolagem horizontal limpa e coluna `Serviço` fixa.
-    5. **Saúde dos hosts:** tabela por host (`Host | Env | Agent | Checks BP-24 | NTP BP-25 | Disco máx. 7d | Monitor de disco BP-22`) com indicador visual de uso de disco.
-    6. **Boas práticas (BP-01 a BP-30):** acordeão/Collapse nativo **recolhido por padrão**, resumo `'N OK · N com achado · N NV · N Erro'` e tabela com contagem de achados e link para Verificações filtradas por BP.
-    7. **Investigações:** card expansível por `INV` contendo **diagrama visual interativo de hipóteses** (`Sintoma → H1..Hn → Causa Raiz → Ações`, com clique abrindo pergunta/teste/evidência/fonte), **diagrama de fluxo do trace** (na Trilha APM), status, confiança, causa raiz, o que falta e ações.
-    8. **Achados:** busca (incluindo recursos), filtros por severidade/categoria/BP, expandir/recolher tudo, lista agrupada por categoria; ficha expansível na ordem: Recursos relacionados (tabela, nunca chips) → O que encontramos + Impacto → Como corrigir (comandos destacados) → Evidências (incluindo CVEs, Watchdog, cobertura, link INV) → O que é → Por que importa → Justificativa severidade/Prazo → Como validar → Referências.
-    9. **Panorama de consumo do mês (estimado):** cards de Estimated Usage com nota de margem (10–20%).
-    10. **Não verificável via MCP:** itens com motivo e tabela DBM.
-    11. **Sobre e como ler este relatório:** acordeão/Collapse nativo **recolhido por padrão** contendo objetivo, escopo, janelas, tabela de severidades, legenda das categorias e níveis de maturidade.
-  - **Aba 2 · Verificações realizadas:** KPIs por resultado (`OK`/`Achado`/`NV`/`Erro`), busca, filtros (categoria/BP/resultado), botão CSV e tabela expansível (`ID | Categoria | BP | Verificação | Ferramenta | Resultado | Achados` + parâmetros e resumo).
-- **Rodapé:** `'Relatório elaborado pela Domy · suporte.datadog@domy.tec.br · Gerado por Grafana Assistant · Fontes: Datadog MCP ({mcpName}) / GitHub DataDog/datadog-agent · Sem uso de Bits AI'`.
+### 5.1 Padrão visual editorial nativo (`@grafana/ui` + `GrafanaTheme2`, sem tema Datadog)
+A Page deve ter acabamento de relatório executivo limpo usando **exclusivamente** componentes e tokens de `GrafanaTheme2` (adaptando-se perfeitamente a Light e Dark Mode do Grafana, sem cores de marca Datadog):
+- **Layout e respiro:** container centralizado (`max-width: 1320px; margin: 0 auto; padding: 24px`), cards com `padding: 20px 24px`, `border-radius: theme.shape.radius.default`, borda `1px solid theme.colors.border.weak`, superfícies em camadas (`background.canvas` → `background.primary` → `background.secondary`) e `gap: 16–24px` entre blocos (nunca amontoe seções sem espaçamento).
+- **Tipografia e números:** hierarquia nítida (`h1` 24px bold, `h2` 18px bold, rótulos de bloco 12px uppercase semibold em `text.secondary`); aplique `font-variant-numeric: tabular-nums` em **todos** os KPIs, badges numéricos, scores e colunas numéricas de tabela; use fonte monospace para IDs (`SEC-001`, `INV-001`), comandos e queries.
+- **Cores semânticas e contraste:** use apenas tokens semânticos do `GrafanaTheme2` (`error`, `warning`, `info`, `success`, `secondary`) em **badges suaves de alto contraste** (fundo tintado com opacidade baixa + borda sutil + texto escuro no Light / claro no Dark — nunca texto amarelo puro ilegível).
+- **Tabelas e controles:** tabelas com cabeçalho em `background.secondary` uppercase discreto, hover sutil na linha, alinhamento de números à direita, `word-break: break-word` seguro e `overflow-x: auto`. Todos os botões, filtros e campos devem usar `@grafana/ui` (`Button` com variantes `primary`/`secondary` e ícones, `Input`, `Select`, `TabsBar`/`Tab`, `Collapse`) — **proibido `button` ou `select` HTML cru sem estilização**.
+- **Gráficos:** use **Recharts** (instalando se disponível, com fallback para SVG nativo limpo se o sandbox restringir rede), sempre com cores semânticas do `GrafanaTheme2`, tooltips interativos, legendas claras e rótulos sem corte.
+- **Cabeçalho global + 6 Abas com contadores + Navegação cruzada:**
+  - Cabeçalho: `'Domy · Datadog Account Health Review · {mcpName}'`, metadados (conta, MCP Server, data da coleta, `'Elaborado pela Domy'`) e botão `'Imprimir / PDF'` (`@grafana/ui Button`).
+  - `TabsBar` nativa com **6 abas dedicadas e contadores**: `Resumo Executivo` | `Score & Maturidade` | `Investigações (N)` | `Achados (N)` | `Cobertura & Infra` | `Verificações (N)`.
+  - **Navegação cruzada obrigatória:** clicar em um KPI de severidade na Aba 1, em um risco executivo, em uma ação do Plano na Aba 2, em uma falha `✗` da Matriz ou em um BP troca automaticamente para a aba alvo, aplica o filtro correspondente e rola/expande o item.
+  - **Impressão/PDF (`@media print`):** exibe todas as 6 abas em sequência, expande todos os acordeões/fichas/INVs, oculta barra de abas/filtros/botões e aplica `break-inside: avoid` em cards, gráficos e tabelas.
 
-### 5.2 Build e validação visual obrigatória (screenshots com `pageId`)
-1. **Build limpo:** compile e verifique zero erros de TypeScript/bundler na Page React antes de capturar telas.
-2. **Screenshots obrigatórios com `pageId`:** valide visualmente (sem corte, sobreposição, erro de renderização ou data incorreta):
-   - Topo / Resumo Executivo (data atual e `{mcpName}`);
-   - Maturidade (`CRIT` + `plano`), Matriz de cobertura e Saúde dos hosts;
-   - Boas práticas recolhida e expandida;
-   - Investigações com **1ª INV expandida exibindo o diagrama de hipóteses** (e fluxo do trace quando APM);
-   - Achados + **1ª ficha expandida dinamicamente** (usando o ID real da primeira ficha);
-   - Aba 2 (`Verificações realizadas`) e rodapé.
-   - Se a captura mostrar build antigo ou seletor válido não encontrado, reinicie o sandbox (`start_sandbox`), salve novamente e recapture; persistindo, informe o usuário e não publique.
+### 5.2 Composição detalhada das 6 Abas dedicadas
 
-### 5.3 Publicação e resposta no chat
+1. **Aba 1 · Resumo Executivo (seção dedicada):**
+   - **Banner de Classificação Geral:** Score Oficial da conta + Nível, classificação de risco geral, cobertura das BPs (`30/30`), total de achados e contagem de INVs (`Conclusivas` / `Inconclusivas`).
+   - **Faixa de 5 Cards KPI de Severidade clicáveis** (`Crítico`, `Alta`, `Média`, `Baixa`, `Info`): contagem grande em `tabular-nums`, percentual do total, prazo SLA (`≤ 7 d`, `≤ 30 d`, `≤ 90 d`, `Próximo ciclo`, `—`) e barra visual de proporção; clicar abre a Aba `Achados` já filtrada pela severidade.
+   - **Grid 2 colunas de Gráficos:** (esq.) Donut `'Distribuição de Achados por Severidade'` com total central + legenda com contagem e `%`; (dir.) Barras horizontais empilhadas `'Achados por Categoria × Severidade'` ordenadas por criticidade.
+   - **Principais Riscos Executivos:** 4 a 6 cards numerados com badge suave de severidade, números reais da coleta e link clicável que abre a ficha/INV correspondente.
+   - **Rodapé da aba (`Collapse` recolhido por padrão):** `'Sobre, Metodologia e Classificação de Severidades (SLA)'` contendo objetivo, escopo, janelas, tabela completa de severidades/prazos e legenda das categorias.
+
+2. **Aba 2 · Score & Maturidade (seção dedicada):**
+   - **Painel Principal 2 colunas:** (esq.) Gauge/Radial grande do Score Oficial (ponderado por hits 7 d) + badge do Nível + card complementar `'Média Simples dos Serviços'` + banner de alerta visual quando `concentracaoHits.alerta === true` (> 70% dos hits em um único serviço); (dir.) **4 Cards/Barras de Pilares** (`Sinais 35%`, `Alertas 35%`, `Qualidade 15%`, `Governança 15%`).
+   - **Bloco `"Como funciona o sistema de pontuação"` (SEMPRE visível):**
+     - Fórmula clara (`score = 100 × pesos ✓ ÷ pesos aplicáveis`; `NV`/`'—'` fora do denominador; ponderação por hits 7 d);
+     - **Régua horizontal visual dos 4 níveis** (`0–39 Inicial` · `40–59 Básico` · `60–79 Intermediário` · `80–100 Avançado`) destacando o nível atual da conta;
+     - **Tabela estruturada dos 18 critérios (`CRIT`) agrupada por pilar** (`Critério | Origem (BP) | Peso | Regra de N/A`);
+     - **Card de Exemplo Real desta coleta** (`maturidade.exemplo`, passo a passo do cálculo de um serviço real).
+   - **Bloco `"Plano para o próximo nível"`:** gráfico visual de progressão cumulativa (`Score atual → +ação 1 → +ação 2 → Próximo nível`) + tabela de simulação (`# | Ação | Achado | Score da conta | Nível`) com links clicáveis para cada ficha.
+   - **Ranking de Maturidade por Serviço:** tabela ordenada do menor para o maior (`Serviço | Score | Nível | 4 Pilares | Top 3 Ações com ganho`) + botão `'Exportar maturidade (CSV)'`.
+
+3. **Aba 3 · Investigações (`INV` com diagramas Mermaid completos):**
+   - Faixa de resumo no topo (`X INVs · Y Conclusivas · Z Inconclusivas`).
+   - Cards expansíveis por `INV`, com a **1ª INV (mais crítica) já aberta por padrão**.
+   - Cabeçalho do card: ID monospace (`INV-001`), badge da trilha (`Trilha APM` / `Trilha Infra-Sec`), badge `Conclusiva`/`Inconclusiva`, confiança, alvo/serviço e causa raiz destacada.
+   - Corpo da INV aberta:
+     - **2 Diagramas Mermaid completos** renderizados via `mermaid` (ou fallback SVG estruturado equivalente) com scroll horizontal limpo e botão `'Copiar Mermaid'`: **(a) Fluxo Completo da Investigação / Trace** e **(b) Árvore Completa de Hipóteses**;
+     - **Grid de cards detalhados das hipóteses** (`H1..Hn`) com badge semântico (`Confirmada`/`Descartada`/`Inconclusiva`), pergunta, ferramenta e query completa em bloco monospace, evidência numérica desta coleta e fonte;
+     - **Caixa destacada `'Conclusão, O que falta e Próximas Ações'`** + link para a ficha de origem.
+
+4. **Aba 4 · Achados (Fichas com layout em 5 zonas visuais):**
+   - **Barra de controles polida:** **pills clicáveis de severidade** com contadores, **toggle de agrupamento** (`Por Severidade` | `Por Categoria`), busca com ícone (título/ID/BP/recursos), selects `@grafana/ui` de Categoria e BP, e botões `@grafana/ui` (`Expandir tudo`, `Recolher tudo`, `Exportar achados (CSV)`).
+   - **Cabeçalho da ficha:** faixa lateral esquerda (`4px`) na cor semântica da severidade, ID monospace (`SEC-001`), badge suave de severidade, tag BP (`BP-26`), título em negrito, metadados à direita (`N recurso(s)`, prazo SLA) e chevron.
+   - **Anatomia interna da ficha expandida (5 zonas visuais claras — proibido bloco corrido de texto):**
+     1. **Zona 1 · Diagnóstico & Impacto (callout 2 colunas):** card esquerdo `'O que encontramos'` (números destacados) + card direito `'Impacto'` (fundo suavemente tintado pela severidade) + faixa discreta `'Justificativa da severidade e prazo'`;
+     2. **Zona 2 · Recursos relacionados:** tabela limpa (`# | Tipo | Nome | Detalhe`, badge de tipo, nunca chips);
+     3. **Zona 3 · Plano de Correção & Validação:** caixa destacada `'Como corrigir'` com passos numerados e blocos de comando monospace com **botão `'Copiar'`** (feedback `'Copiado!'`) + bloco objetivo `'Como validar'`;
+     4. **Zona 4 · Evidências & Dados Técnicos:** tabela limpa `Evidência | Valor | Fonte` + sub-tabelas ricas quando aplicável (`CVEs`, `Watchdog`, `Cobertura`, gráfico comparativo APM, botão link direto para a `INV` correspondente);
+     5. **Zona 5 · Contexto & Referências (rodapé discreto da ficha):** `'O que é'` + `'Por que importa'` em 2 colunas com tipografia secundária + links externos clicáveis (`docs.datadoghq.com` / GitHub).
+
+5. **Aba 5 · Cobertura & Infra:**
+   - **Matriz de cobertura por serviço (18 colunas):** cabeçalho agrupado em 2 níveis por pilar, coluna `Serviço` sticky à esquerda, células compactas com tooltip e filtro rápido `'Só falhas (✗)'`.
+   - **Saúde dos hosts:** resumo no topo (`'N hosts · X com alerta'`) + toggle `'Só hosts com alerta'`, tabela com barra visual de uso de disco (`< 70%` verde, `70–85%` âmbar, `> 85%` vermelho) e status de Agent/Checks/NTP/Monitor.
+   - **Boas práticas (30/30):** `Collapse` recolhido por padrão com resumo `'N OK · N com achado · N NV · N Erro'` e tabela linkando para `Verificações` filtradas por BP.
+   - **Panorama de consumo do mês (estimado):** grid de cards de Estimated Usage com nota de margem (10–20%).
+   - **Não verificável via MCP:** lista com motivo + tabela DBM.
+
+6. **Aba 6 · Verificações realizadas:** KPIs por resultado (`OK`/`Achado`/`NV`/`Erro`), busca, filtros `@grafana/ui` (Categoria, BP, Resultado), botão `'Exportar verificações (CSV)'` e tabela expansível (`ID | Categoria | BP | Verificação | Ferramenta | Resultado | Achados` + parâmetros e resumo).
+
+- **Rodapé global:** `'Relatório elaborado pela Domy · suporte.datadog@domy.tec.br · Gerado por Grafana Assistant · Fontes: Datadog MCP ({mcpName}) / GitHub DataDog/datadog-agent · Sem uso de Bits AI'`.
+- **CSVs:** `achados-{mcpSlug}-{aaaammdd}.csv`, `verificacoes-{mcpSlug}-{aaaammdd}.csv`, `maturidade-{mcpSlug}-{aaaammdd}.csv`.
+
+### 5.3 Build e QA visual obrigatório nas 6 Abas (screenshots com `pageId`)
+1. **Build limpo:** compile e confirme zero erros de TypeScript/bundler antes de capturar telas.
+2. **Screenshots obrigatórios de TODAS as 6 abas com `pageId`:**
+   - **Aba 1 (`Resumo Executivo`):** banner de classificação, 5 KPIs clicáveis, Donut + Barras empilhadas e Principais Riscos;
+   - **Aba 2 (`Score & Maturidade`):** Gauge + 4 pilares, bloco `'Como funciona o sistema de pontuação'` (régua + tabela `CRIT` + exemplo), gráfico/tabela do Plano e ranking por serviço;
+   - **Aba 3 (`Investigações`):** 1ª INV aberta confirmando **ambos os diagramas Mermaid renderizados** (sem texto cru ou erro) e cards das hipóteses;
+   - **Aba 4 (`Achados`):** pills de severidade, agrupamento e **1ª ficha expandida dinamicamente** confirmando as 5 zonas visuais, tabela de recursos e botão `'Copiar'`;
+   - **Aba 5 (`Cobertura & Infra`):** Matriz sticky, Saúde dos hosts com barras de disco e Boas práticas;
+   - **Aba 6 (`Verificações`):** KPIs, filtros, tabela e rodapé.
+3. **Correção antes de entregar:** se qualquer screenshot mostrar texto cortado, tabela estourando largura, badge ilegível, botão sem estilo, excesso de espaço morto ou diagrama Mermaid quebrado/vazio, **corrija o código React/estilo e recapture antes de responder**. Em caso de build antigo (`releaseId` antigo ou seletor válido não encontrado), reinicie o sandbox (`start_sandbox`), salve novamente e recapture; persistindo, informe o usuário e não publique.
+
+### 5.4 Publicação e resposta no chat
 - **Publicação:** somente quando o usuário pedir. 1ª vez: pergunte o público (pasta ou link não listado). Já publicada: `pages get` + `pages publish` (`pageId`, `releaseId` aceito, `expectedVersion`), mantendo o público.
 - **Resposta no chat** (breve, em PT-BR, nesta ordem fixa):
   1. MCP Server (`{mcpName}`) e link da Page (publicada ou rascunho, com versão).
-  2. **Comprovação do Gate:** `'30/30 BPs verificadas · {qtdInv}/{gatilhos} INVs executadas · {qtdFindings} fichas validadas · build + screenshots OK'`.
+  2. **Comprovação do Gate:** `'30/30 BPs verificadas · {qtdInv}/{gatilhos} INVs executadas · {qtdFindings} fichas validadas · build + QA visual nas 6 abas OK'`.
   3. Score da conta (ponderado por hits + nível, 4 pilares, média simples, alerta de concentração > 70% se aplicável) e ação de maior ganho.
   4. Achados por severidade e os 3 mais urgentes.
-  5. Investigações: para cada INV, alvo/serviço, Conclusiva/Inconclusiva, causa raiz, **diagrama Mermaid da árvore de hipóteses** (e **diagrama Mermaid do fluxo do trace** quando Trilha APM).
+  5. Investigações: para cada INV, alvo/serviço, Conclusiva/Inconclusiva, causa raiz e **ambos os diagramas Mermaid completos** (fluxo completo da investigação/trace + árvore de hipóteses).
   6. Resultado dos 30 BPs em 1 linha e, **somente no chat** (se houver snapshot anterior), o que mudou desde a execução anterior.
   7. Itens não verificáveis relevantes e próximo passo recomendado.
