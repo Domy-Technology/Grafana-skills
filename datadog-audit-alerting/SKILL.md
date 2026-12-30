@@ -1,24 +1,23 @@
 ---
 name: datadog-audit-alerting
 description: >-
-  Módulo especialista de Monitores, Alertas e SLOs da auditoria Datadog
-  (executado pelo orquestrador datadog-account-health-review). Audita alertas
-  perdidos, cobertura APM de produção, No Data (BP-01), ruído (BP-02), higiene
-  (BP-03), SLOs (BP-04), downtimes/mutes (BP-20), SPOF (BP-21), forecast
-  (BP-22) e rastreio de deploys (BP-23), gravando area-alerting.json.
+  Auditoria especializada avulsa de Monitores, Alertas e SLOs no Datadog pela
+  Domy (somente leitura, sem Bits AI). Audita alertas perdidos, cobertura APM
+  de produção, No Data (BP-01), ruído (BP-02), higiene (BP-03), SLOs (BP-04),
+  downtimes/mutes (BP-20), SPOF (BP-21), forecast (BP-22) e deploys (BP-23),
+  entregando diagnóstico profundo e plano de ação no chat.
 compatibility: >-
-  Requer Grafana Assistant com Datadog MCP Server (somente leitura) e cache
-  base em /tmp/dd-audit/{mcpSlug}/.
+  Requer Grafana Assistant com Datadog MCP Server (somente leitura).
 metadata:
   author: Domy
-  version: "5.0"
+  version: "5.1"
   language: pt-BR
   role: specialist
 ---
 
 # Domy · Datadog Audit · Monitores, Alertas e SLOs
 
-Módulo especialista acionado pelo orquestrador `datadog-account-health-review` para auditar **Monitores, Alertas, SLOs e Capacidade (`MON` / `SLO`)**.
+Skill especialista para auditorias avulsas profundas de **Monitores, Alertas, SLOs e Capacidade (`MON` / `SLO`)** no Datadog (também compatível com o cache `/tmp/dd-audit/{mcpSlug}/`).
 
 ---
 
@@ -31,11 +30,12 @@ Módulo especialista acionado pelo orquestrador `datadog-account-health-review` 
 
 ---
 
-## 2. Entradas Esperadas e Armadilhas do MCP
+## 2. Descoberta do MCP, Coleta e Armadilhas
 
-Leia o cache compartilhado em `/tmp/dd-audit/{mcpSlug}/`:
-- `meta.json`, `base-config.json` (todos os monitores via `v1.MonitorsApi.listMonitors({pageSize:1000})`, SLOs via `v1.ServiceLevelObjectivesApi.listSLOs({limit:1000})`, usuários e tentativa de `listDowntimes`);
-- `base-telemetry.json` (eventos `source:alert` em 7 dias agrupados por `@monitor.id`, métricas `trace.*.hits` em `env:prod`, disco máximo 7 dias e eventos de deploy em 30 dias).
+1. **Escolha do MCP (uso avulso):** se o servidor MCP da Datadog ainda não foi escolhido na conversa, pergunte via `assistant_question` tipo `single` e valide operações com `search_datadog_sdk`.
+2. **Reuso de cache ou coleta própria:**
+   - Se `/tmp/dd-audit/{mcpSlug}/base-config.json` e `base-telemetry.json` já existirem no sandbox, reaproveite-os.
+   - Caso contrário, rode **1 script `execute_code`** coletando `listMonitors({pageSize:1000})`, `listSLOs({limit:1000})`, `listUsers`, `listDowntimes`, `listActiveMetrics`, `trace.*.hits` em `env:prod`, disco 7 d, `source:alert` (7 d) e deploys (30 d).
 
 **Armadilhas que devem ser respeitadas:**
 - Nunca confie em `search_datadog_monitors` para `options.notify_no_data` ou `options.silenced` (esses campos só vêm completos em `v1.MonitorsApi.listMonitors`).
@@ -73,13 +73,8 @@ Leia o cache compartilhado em `/tmp/dd-audit/{mcpSlug}/`:
 
 ---
 
-## 5. Contrato de Saída (`/tmp/dd-audit/{mcpSlug}/area-alerting.json`)
+## 5. Entrega no Chat e Contrato JSON Opcional (`area-alerting.json`)
 
-Grave o JSON validado contendo exatamente:
-- `area: "alerting"`, `mcpSlug`, `collectedAt`;
-- `bps[]`: exatamente **8 itens** (`BP-01`, `BP-02`, `BP-03`, `BP-04`, `BP-20`, `BP-21`, `BP-22`, `BP-23`);
-- `services[]`: lista de serviços de produção `{name, env, peak, err, lat}` com `peak` (hits/hora em 7 dias) e booleanos `err`/`lat` refletindo cobertura válida;
-- `findings[]` e `extra{}`: prefixos `MON-` e `SLO-`, ordenados por severidade, cumprindo todos os mínimos de profundidade (`evidence`/`impact`/`fix` ≥ 80, `ev >= 2`, `why >= 100`, `steps >= 3`, `done >= 60`, `conf`);
-- `nv[]`: APIs ausentes (ex.: `v2.DowntimesApi.listDowntimes`);
-- `rcaCandidates[]`: todo achado **Crítico** ou **Alto** (ex.: alertas perdidos em produção, serviços de produção sem monitor de erro/latência, SLO negativo, SPOF crítico ou disco > 85% sem monitor) com `{target, track: "infra-sec-alert", sev, reason, findingId}`;
-- `scoreSignals`: por serviço APM com tráfego, `{ "{service}": { "MON-ERR", "MON-LAT", "BP-04", "BP-21", "BP-01-20", "BP-23": "pass" | "fail" | "nv" } }`.
+- **Entrega avulsa no chat:** entregue diagnóstico de Alertas/SLOs (estados, alertas perdidos, cobertura APM em `env:prod`, 8 BPs, fichas `MON-`/`SLO-` com queries prontas e itens `NV`). Se o usuário pedir Grafana Page, consulte `domy-health-report-page` via `search_skills`.
+- **Contrato JSON (se gravar `/tmp/dd-audit/{mcpSlug}/area-alerting.json` no sandbox):**
+  - `area: "alerting"`, `mcpSlug`, `collectedAt`, `bps[]` (`BP-01`, `BP-02`, `BP-03`, `BP-04`, `BP-20`, `BP-21`, `BP-22`, `BP-23`), `services[]`, `findings[]` + `extra{}` (`MON-`/`SLO-`), `nv[]`, `rcaCandidates[]` e `scoreSignals` (`MON-ERR`, `MON-LAT`, `BP-04`, `BP-21`, `BP-01-20`, `BP-23`).

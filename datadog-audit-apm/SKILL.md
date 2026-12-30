@@ -1,23 +1,22 @@
 ---
 name: datadog-audit-apm
 description: >-
-  Módulo especialista de APM, Correlação, Synthetics e RUM da auditoria Datadog
-  (executado pelo orquestrador datadog-account-health-review). Audita saúde
-  APM, Watchdog, BP-05, BP-06, BP-07, BP-12, BP-14, BP-15, BP-16, BP-17, BP-18
-  e correlações Logs/DBM/Código, gravando area-apm.json.
+  Auditoria especializada avulsa de APM, Correlação, Synthetics e RUM no
+  Datadog pela Domy (somente leitura, sem Bits AI). Audita saúde APM, Watchdog,
+  BP-05, BP-06, BP-07, BP-12, BP-14, BP-15, BP-16, BP-17, BP-18 e correlações
+  Logs/DBM/Código, entregando diagnóstico profundo e plano de ação no chat.
 compatibility: >-
-  Requer Grafana Assistant com Datadog MCP Server (somente leitura) e cache
-  base em /tmp/dd-audit/{mcpSlug}/.
+  Requer Grafana Assistant com Datadog MCP Server (somente leitura).
 metadata:
   author: Domy
-  version: "5.0"
+  version: "5.1"
   language: pt-BR
   role: specialist
 ---
 
 # Domy · Datadog Audit · APM, Correlação, Synthetics e RUM
 
-Módulo especialista acionado pelo orquestrador `datadog-account-health-review` para auditar **Aplicações (`APM`), Correlação (`COR`), Monitoramento Sintético (`SYN`) e Real User Monitoring (`RUM`)**.
+Skill especialista para auditorias avulsas profundas de **Aplicações (`APM`), Correlação (`COR`), Monitoramento Sintético (`SYN`) e Real User Monitoring (`RUM`)** no Datadog (também compatível com `/tmp/dd-audit/{mcpSlug}/`).
 
 ---
 
@@ -30,15 +29,13 @@ Módulo especialista acionado pelo orquestrador `datadog-account-health-review` 
 
 ---
 
-## 2. Entradas Esperadas e Coletas Complementares
+## 2. Descoberta do MCP, Coleta e Reuso de Cache
 
-Leia `/tmp/dd-audit/{mcpSlug}/`:
-- `meta.json`, `base-config.json` (testes Synthetics via `v1.SyntheticsApi.listTests()` e aplicações RUM via `v2.RUMApi.getRUMApplications()`);
-- `base-telemetry.json` (`listActiveMetrics`, hits/erros/p50/p95/p99 de 7 dias vs semana anterior, `aggregateSpans` para `BP-05`/`06`/`18`, Watchdog 30 dias, `ingested_spans`/`indexed_spans` e logs 7 dias).
-
-**Coleta complementar exclusiva deste módulo (máximo 1 chamada se necessário):**
-- Para `BP-15` (propagação de contexto), inspecione **3 a 5 traces distribuídos** (`listSpansGet` / `get_datadog_trace`) focando spans `client`/`producer` (`@peer.service`, `@out.host`).
-- Se `estimated_usage.logs.ingested_events` veio vazio, confirme com `analyze_datadog_logs` (`SELECT status, count(*) FROM logs GROUP BY status`, `from: now-7d`), onde vazio significa 0 logs.
+1. **Escolha do MCP (uso avulso):** se o servidor MCP da Datadog ainda não foi escolhido na conversa, pergunte via `assistant_question` tipo `single` e valide operações com `search_datadog_sdk`.
+2. **Reuso de cache ou coleta própria:**
+   - Se `/tmp/dd-audit/{mcpSlug}/base-config.json` e `base-telemetry.json` já existirem no sandbox, reaproveite-os.
+   - Caso contrário, rode **1 script `execute_code`** iniciando com `v1.MetricsApi.listActiveMetrics` e coletando `listTests()`, `getRUMApplications()`, `trace.*`/`runtime.*`/`profiling.*`, `aggregateSpans` (`BP-05`/`06`/`18`, `status:error`), Watchdog 30 d e logs 7 d.
+3. **Coletas complementares:** inspecione **3 a 5 traces distribuídos** (`listSpansGet`/`get_datadog_trace`) para `BP-15`; se `estimated_usage.logs.ingested_events` veio vazio, confirme com `analyze_datadog_logs` (`now-7d`, vazio = 0 logs).
 
 ---
 
@@ -76,13 +73,8 @@ Leia `/tmp/dd-audit/{mcpSlug}/`:
 
 ---
 
-## 5. Contrato de Saída (`/tmp/dd-audit/{mcpSlug}/area-apm.json`)
+## 5. Entrega no Chat e Contrato JSON Opcional (`area-apm.json`)
 
-Grave o JSON validado contendo exatamente:
-- `area: "apm"`, `mcpSlug`, `collectedAt`;
-- `bps[]`: exatamente **9 itens** (`BP-05`, `BP-06`, `BP-07`, `BP-12`, `BP-14`, `BP-15`, `BP-16`, `BP-17`, `BP-18`);
-- `serviceTelemetry[]`: por serviço APM, hits 7 dias (usado na ponderação do Score), taxa de erro, p50/p95/p99 atual vs semana anterior, `isHttp`, `isPublic` e `hasFrontend`;
-- `findings[]` e `extra{}`: prefixos `APM-`, `SYN-` e `RUM-`, ordenados por severidade, cumprindo todos os mínimos de profundidade;
-- `nv[]`: sempre inclui `Trace ↔ DBM` + qualquer outra lacuna real;
-- `rcaCandidates[]`: todo serviço APM com erro ≥ 5% (ou ≥ 1% com > 100 erros 7 dias), p95/p99 +50%, p95 > 1 s HTTP ou Watchdog de erro/latência (`track: "apm"`), além de achados **Altos** de `SYN`/`RUM` (`track: "infra-sec-alert"`);
-- `scoreSignals`: por serviço APM com tráfego, `{ "{service}": { "BP-05", "COR-LOGS", "BP-16", "BP-17", "BP-15", "BP-14", "BP-12", "BP-18", "BP-06", "COR-REPO": "pass" | "fail" | "na" | "nv" } }`.
+- **Entrega avulsa no chat:** entregue panorama APM (hits, erro, p50/p95/p99 vs semana anterior), 9 BPs + 3 Correlações, fichas `APM-`/`SYN-`/`RUM-` com receitas `DD_*` e `NV` (incluindo `Trace ↔ DBM`). Se detectar serviço elegível para RCA, ofereça `datadog-rca-investigation`.
+- **Contrato JSON (se gravar `/tmp/dd-audit/{mcpSlug}/area-apm.json` no sandbox):**
+  - `area: "apm"`, `mcpSlug`, `collectedAt`, `bps[]` (`BP-05`–`07`, `BP-12`, `BP-14`–`18`), `serviceTelemetry[]`, `findings[]` + `extra{}`, `nv[]`, `rcaCandidates[]` e `scoreSignals` (10 critérios da área).

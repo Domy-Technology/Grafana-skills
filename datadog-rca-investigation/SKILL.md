@@ -12,7 +12,7 @@ compatibility: >-
   MCP Server (opcional, para leitura de código no commit das spans).
 metadata:
   author: Domy
-  version: "5.0"
+  version: "5.1"
   language: pt-BR
   role: rca
 ---
@@ -34,7 +34,7 @@ Skill especialista para conduzir **Investigações Aprofundadas (`INV`)** de inc
 ## 2. Modos de Operação e Seleção de Alvos
 
 ### Modo A · Orquestrado (`datadog-account-health-review`)
-1. Leia `/tmp/dd-audit/{mcpSlug}/meta.json`, `base-config.json`, `base-telemetry.json` e todos os `area-*.json` das 5 especialistas de domínio.
+1. Leia `/tmp/dd-audit/{mcpSlug}/meta.json`, `base-config.json`, `base-telemetry.json`, `github-cves.json` (e quaisquer `area-*.json` presentes no sandbox) para reunir os candidatos de investigação.
 2. Consolide `rcaCandidates[]` eliminando duplicatas (mesmo alvo + mesma causa) e garanta disparo para:
    - Todos os achados **Críticos**;
    - Todo serviço APM com taxa de erro ≥ 5% (ou ≥ 1% com mais de 100 erros em 7 dias), p95/p99 +50% frente à semana anterior, p95 > 1 segundo em endpoint HTTP, ou story Watchdog de erro/latência;
@@ -46,7 +46,7 @@ Skill especialista para conduzir **Investigações Aprofundadas (`INV`)** de inc
 ### Modo B · Avulso (incidente, erro ou latência real sob demanda)
 1. Se o servidor MCP da Datadog ainda não foi escolhido na conversa, pergunte usando o componente nativo `assistant_question` tipo `single` listando os servidores encontrados via `mcp search`.
 2. Pergunte ou confirme alvo (serviço, endpoint, monitor ou incidente) e janela temporal (padrão: 24 horas para incidente ativo ou 7 dias para regressão) se não estiverem claros no pedido.
-3. Execute a trilha correspondente abaixo e entregue **diretamente no chat** as **5 seções completas** + os **2 diagramas Mermaid** (e, se o usuário pedir uma Grafana Page dedicada, acione a skill `domy-health-report-page`).
+3. Execute a trilha correspondente abaixo e entregue **diretamente no chat** as **5 seções completas** + os **2 diagramas Mermaid** (e, se o usuário pedir uma Grafana Page dedicada, consulte `domy-health-report-page` via `search_skills`).
 
 ---
 

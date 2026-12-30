@@ -1,24 +1,24 @@
 ---
 name: datadog-audit-security
 description: >-
-  Módulo especialista de Segurança e Acesso da auditoria Datadog (executado
-  pelo orquestrador datadog-account-health-review). Audita versões e CVEs do
-  Datadog Agent via GitHub MCP, segurança da conta (BP-13), exposição de dados
-  sensíveis em spans (BP-19) e scanners, bots e App and API Protection (BP-26),
-  gravando o fragmento padronizado area-security.json.
+  Auditoria especializada avulsa de Segurança e Acesso no Datadog pela Domy
+  (somente leitura, sem Bits AI). Audita versões e CVEs do Datadog Agent via
+  GitHub MCP, segurança da conta (BP-13), dados sensíveis em spans (BP-19) e
+  scanners, bots e AAP (BP-26), entregando diagnóstico profundo e plano de ação
+  no chat (com reuso opcional do cache em /tmp/dd-audit/{mcpSlug}/).
 compatibility: >-
   Requer Grafana Assistant com Datadog MCP Server (somente leitura) e GitHub
   MCP Server para consulta de releases e CVEs do DataDog/datadog-agent.
 metadata:
   author: Domy
-  version: "5.0"
+  version: "5.1"
   language: pt-BR
   role: specialist
 ---
 
 # Domy · Datadog Audit · Segurança e Acesso
 
-Módulo especialista acionado pelo orquestrador `datadog-account-health-review` para auditar **Segurança (`SEC`)** com profundidade máxima.
+Skill especialista para auditorias avulsas profundas de **Segurança (`SEC`)** no Datadog (também compatível com o cache `/tmp/dd-audit/{mcpSlug}/` da revisão completa).
 
 ---
 
@@ -33,16 +33,13 @@ Módulo especialista acionado pelo orquestrador `datadog-account-health-review` 
 
 ---
 
-## 2. Entradas Esperadas e Coletas Complementares
+## 2. Descoberta do MCP, Coleta e Reuso de Cache
 
-Leia primeiro o cache compartilhado em `/tmp/dd-audit/{mcpSlug}/`:
-- `meta.json` (servidor MCP, ferramentas disponíveis, janela e timestamps em `America/Sao_Paulo`);
-- `base-config.json` (usuários, roles, hosts com `agent_version`, SO, `apps`/checks ativos e chaves API/App se disponíveis);
-- `base-telemetry.json` (agregações de spans HTTP públicas, `@http.url` top 100, buscas de dados sensíveis e sinais de AAP).
-
-**Coletas complementares exclusivas deste módulo:**
-1. **GitHub MCP (`DataDog/datadog-agent`):** consulte `get_latest_release` e leia as **Security Notes** e **Upgrade Notes** de todas as releases intermediárias entre a menor `agent_version` encontrada nos hosts e a última versão estável. Salve em `/tmp/dd-audit/{mcpSlug}/github-cves.json`.
-2. **Buscas direcionadas de `BP-19` e `BP-26` (se algum padrão faltar no cache):** execute no máximo 1 script `execute_code` somente leitura para completar buscas em spans e `search_datadog_security_signals` (se disponível).
+1. **Escolha do MCP (uso avulso):** se o servidor MCP da Datadog ainda não foi escolhido na conversa, pergunte via `assistant_question` tipo `single` listando os servidores encontrados em `mcp search` e valide operações com `search_datadog_sdk`.
+2. **Reuso de cache ou coleta própria:**
+   - Se `/tmp/dd-audit/{mcpSlug}/base-config.json` e `base-telemetry.json` já existirem no sandbox, reaproveite-os.
+   - Caso contrário, execute **1 script `execute_code` somente leitura** coletando `listUsers`, `listHosts`, spans HTTP públicas, `@http.url` top 100, buscas `BP-19` e sinais de AAP (`BP-26`).
+3. **GitHub MCP (`DataDog/datadog-agent`):** consulte `get_latest_release` e leia **Security Notes** e **Upgrade Notes** entre a menor `agent_version` dos hosts e a última versão estável (gravando `github-cves.json` se o sandbox estiver ativo).
 
 ---
 
@@ -76,12 +73,8 @@ Inclua comandos e configurações concretas em `extra[id].steps[]` (mínimo 3 pa
 
 ---
 
-## 5. Contrato de Saída (`/tmp/dd-audit/{mcpSlug}/area-security.json`)
+## 5. Entrega no Chat e Contrato JSON Opcional (`area-security.json`)
 
-Grave o JSON validado contendo exatamente:
-- `area: "security"`, `mcpSlug`, `collectedAt`;
-- `bps[]`: exatamente **3 itens** (`BP-13`, `BP-19`, `BP-26`) com `{id, name, st, note}`;
-- `findings[]` e `extra{}`: prefixo `SEC-` (`SEC-001…`), ordenados por severidade; cada ficha com `evidence`/`impact`/`fix` ≥ 80 caracteres, `ev.length >= 2`, `why >= 100`, `steps.length >= 3`, `done >= 60` e `conf` preenchido;
-- `nv[]`: lista de lacunas reais (ex.: sem acesso ao GitHub MCP ou sem API de chaves API/App);
-- `rcaCandidates[]`: todo achado **Crítico** (ex.: CVE aplicável) ou **Alto** (ex.: scanner atingindo `200`/`5xx`, porta interna exposta, credencial em claro ou bloqueio de segurança crítico), informando `{target, track: "infra-sec-alert", sev, reason, findingId}`;
-- `scoreSignals`: por serviço APM com tráfego, `{ "{service}": { "BP-19": "pass" | "fail" | "nv" } }`.
+- **Entrega avulsa no chat:** entregue resumo de Segurança, tabela de `BP-13`/`BP-19`/`BP-26` + CVEs com aplicabilidade real, fichas `SEC-` completas (evidência, impacto, passos e conclusão) e itens `NV`. Se o usuário pedir Grafana Page, consulte `domy-health-report-page` via `search_skills`.
+- **Contrato JSON (se gravar `/tmp/dd-audit/{mcpSlug}/area-security.json` no sandbox):**
+  - `area: "security"`, `mcpSlug`, `collectedAt`, `bps[]` (`BP-13`, `BP-19`, `BP-26`), `findings[]` + `extra{}` (`SEC-001…`), `nv[]`, `rcaCandidates[]` e `scoreSignals` (`BP-19` por serviço).

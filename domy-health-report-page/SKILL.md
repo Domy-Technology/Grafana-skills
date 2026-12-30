@@ -12,7 +12,7 @@ compatibility: >-
   Gate determinístico de validação.
 metadata:
   author: Domy
-  version: "5.0"
+  version: "5.1"
   language: pt-BR
   role: report-page
 ---
@@ -47,9 +47,9 @@ Quando `scoring` for fornecido (nunca invente nem use estimativa qualitativa):
 
 ## 3. Gate Determinístico Unificado em Node (Obrigatório)
 
-Execute via Node em **dois momentos** (bloqueia avanço se qualquer checagem falhar):
+Execute o Gate consolidado via Node **uma única vez antes do `pages build`** (bloqueia entrega se qualquer checagem falhar). A checagem de fragmento (Seção 3.1) só se aplica quando houver arquivos `area-*.json` combinados separadamente.
 
-### 3.1 Validação de fragmento de área (`area-*.json`)
+### 3.1 Validação opcional de fragmento de área (`area-*.json`)
 1. JSON válido contendo `area`, `bps[]`, `findings[]`, `extra{}` e `nv[]`.
 2. Toda ficha (exceto `NV-001` Info) cumpre profundidade mínima: `evidence`/`impact`/`fix >= 80`, `ev.length >= 2`, `why >= 100`, `steps.length >= 3`, `done >= 60`, `conf` preenchido e `resources[]` sem `"etc."`.
 3. Em `area-rca.json`, toda `INV` cumpre:

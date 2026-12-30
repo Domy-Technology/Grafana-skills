@@ -1,24 +1,23 @@
 ---
 name: datadog-audit-infra
 description: >-
-  Módulo especialista de Infraestrutura, Kubernetes e Integrações da auditoria
-  Datadog (executado pelo orquestrador datadog-account-health-review). Audita
-  saúde dos hosts, disco, coletores parados (INT), hosts sem reportar (BP-08),
-  Kubernetes (BP-09), checks do Agent (BP-24), NTP (BP-25) e tags de nuvem
-  (BP-27), gravando area-infra.json.
+  Auditoria especializada avulsa de Infraestrutura, Kubernetes e Integrações no
+  Datadog pela Domy (somente leitura, sem Bits AI). Audita saúde dos hosts,
+  disco, coletores parados (INT), hosts sem reportar (BP-08), Kubernetes
+  (BP-09), checks do Agent (BP-24), NTP (BP-25) e tags de nuvem (BP-27),
+  entregando diagnóstico profundo e plano de ação no chat.
 compatibility: >-
-  Requer Grafana Assistant com Datadog MCP Server (somente leitura) e cache
-  base em /tmp/dd-audit/{mcpSlug}/.
+  Requer Grafana Assistant com Datadog MCP Server (somente leitura).
 metadata:
   author: Domy
-  version: "5.0"
+  version: "5.1"
   language: pt-BR
   role: specialist
 ---
 
 # Domy · Datadog Audit · Infraestrutura, Kubernetes e Integrações
 
-Módulo especialista acionado pelo orquestrador `datadog-account-health-review` para auditar **Infraestrutura (`INF`) e Integrações (`INT`)**.
+Skill especialista para auditorias avulsas profundas de **Infraestrutura (`INF`) e Integrações (`INT`)** no Datadog (também compatível com `/tmp/dd-audit/{mcpSlug}/`).
 
 ---
 
@@ -31,11 +30,12 @@ Módulo especialista acionado pelo orquestrador `datadog-account-health-review` 
 
 ---
 
-## 2. Entradas Esperadas
+## 2. Descoberta do MCP, Coleta e Reuso de Cache
 
-Leia `/tmp/dd-audit/{mcpSlug}/`:
-- `meta.json`, `base-config.json` (inventário completo de `v1.HostsApi.listHosts` com `up`, `lastReportedTime`, `apps`, `meta.agentVersion`, `tagsBySource`, além de monitores em `No Data` e Private Locations de Synthetics);
-- `base-telemetry.json`: `listActiveMetrics`, `system.disk.in_use` (7 dias e tendência 30 dias se > 85%), `ntp.offset` máximo absoluto em 7 dias, `estimated_usage.hosts`, `kubernetes.*`, `datadog.agent.*`, eventos `source:datadog`/`agent` e `aws.*`/`gcp.*`/`azure.*`.
+1. **Escolha do MCP (uso avulso):** se o servidor MCP da Datadog ainda não foi escolhido na conversa, pergunte via `assistant_question` tipo `single` e valide operações com `search_datadog_sdk`.
+2. **Reuso de cache ou coleta própria:**
+   - Se `/tmp/dd-audit/{mcpSlug}/base-config.json` e `base-telemetry.json` já existirem no sandbox, reaproveite-os.
+   - Caso contrário, rode **1 script `execute_code`** iniciando com `listActiveMetrics` e coletando `listHosts`, monitores `No Data`, Private Locations, `system.disk.in_use` (7 d + 30 d se > 85%), `ntp.offset`, `estimated_usage.hosts`, `kubernetes.*`, `datadog.agent.*` e nuvem.
 
 ---
 
@@ -64,13 +64,8 @@ Leia `/tmp/dd-audit/{mcpSlug}/`:
 
 ---
 
-## 5. Contrato de Saída (`/tmp/dd-audit/{mcpSlug}/area-infra.json`)
+## 5. Entrega no Chat e Contrato JSON Opcional (`area-infra.json`)
 
-Grave o JSON validado contendo exatamente:
-- `area: "infra"`, `mcpSlug`, `collectedAt`;
-- `bps[]`: exatamente **5 itens** (`BP-08`, `BP-09`, `BP-24`, `BP-25`, `BP-27`);
-- `hosts[]`: lista completa de hosts `{name, up, apps, disk, ntp}` (com `disk` em percentual numérico ignorando `snap` ou `null`, e `ntp` em segundos absolutos ou `null`);
-- `findings[]` e `extra{}`: prefixo `INF-`, ordenados por severidade, cumprindo todos os mínimos de profundidade;
-- `nv[]`: apenas quando alguma verificação (ex.: `BP-24`) não tiver dados coletáveis;
-- `rcaCandidates[]`: todo achado **Crítico** ou **Alto** (ex.: disco > 85% crítico, coletor crítico parado, host de produção offline > 1 h, check crítico em erro ou NTP > 60 s) com `{target, track: "infra-sec-alert", sev, reason, findingId}`;
-- `scoreSignals`: `{}` (esta área não possui pesos diretos na matriz de 18 critérios por serviço).
+- **Entrega avulsa no chat:** entregue tabela de saúde dos hosts (`up`, `apps`, disco ignorando `snap`, `ntp`), status das 5 BPs + `INT`, fichas `INF-` com comandos práticos de correção e itens `NV`. Se o usuário pedir uma Grafana Page, consulte `domy-health-report-page` via `search_skills`.
+- **Contrato JSON (se gravar `/tmp/dd-audit/{mcpSlug}/area-infra.json` no sandbox):**
+  - `area: "infra"`, `mcpSlug`, `collectedAt`, `bps[]` (`BP-08`, `BP-09`, `BP-24`, `BP-25`, `BP-27`), `hosts[]`, `findings[]` + `extra{}` (`INF-`), `nv[]`, `rcaCandidates[]` e `scoreSignals: {}`.

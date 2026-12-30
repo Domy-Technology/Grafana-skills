@@ -1,23 +1,22 @@
 ---
 name: datadog-audit-finops-gov
 description: >-
-  Módulo especialista de FinOps, Logs e Governança da auditoria Datadog
-  (executado pelo orquestrador datadog-account-health-review). Audita Consumo
-  Estimado, métricas customizadas (BP-10), higiene de logs (BP-11), dashboards
-  (BP-28) e Software Catalog (BP-29), gravando area-finops-gov.json.
+  Auditoria especializada avulsa de FinOps, Logs e Governança no Datadog pela
+  Domy (somente leitura, sem Bits AI). Audita Consumo Estimado, métricas
+  customizadas (BP-10), higiene de logs (BP-11), dashboards (BP-28) e Software
+  Catalog (BP-29), entregando diagnóstico profundo e plano de ação no chat.
 compatibility: >-
-  Requer Grafana Assistant com Datadog MCP Server (somente leitura) e cache
-  base em /tmp/dd-audit/{mcpSlug}/.
+  Requer Grafana Assistant com Datadog MCP Server (somente leitura).
 metadata:
   author: Domy
-  version: "5.0"
+  version: "5.1"
   language: pt-BR
   role: specialist
 ---
 
 # Domy · Datadog Audit · FinOps, Logs e Governança
 
-Módulo especialista acionado pelo orquestrador `datadog-account-health-review` para auditar **Consumo/FinOps (`USO`), Logs (`LOG`) e Governança (`GOV`)**.
+Skill especialista para auditorias avulsas profundas de **Consumo/FinOps (`USO`), Logs (`LOG`) e Governança (`GOV`)** no Datadog (também compatível com `/tmp/dd-audit/{mcpSlug}/`).
 
 ---
 
@@ -30,11 +29,12 @@ Módulo especialista acionado pelo orquestrador `datadog-account-health-review` 
 
 ---
 
-## 2. Entradas Esperadas e Armadilhas do MCP
+## 2. Descoberta do MCP, Coleta e Armadilhas
 
-Leia `/tmp/dd-audit/{mcpSlug}/`:
-- `meta.json`, `base-config.json` (índices de logs via `v1.LogsIndexesApi.listLogIndexes()`, entidades do Software Catalog via `v2.SoftwareCatalogApi.listCatalogEntity` / `search_datadog_entities` e tentativa de `listDashboards`);
-- `base-telemetry.json` (Estimated Usage por produto nos últimos 30 dias, `datadog.estimated_usage.metrics.custom`, `v2.LogsApi.aggregateLogs` por `status` e `service` em 7 dias).
+1. **Escolha do MCP (uso avulso):** se o servidor MCP da Datadog ainda não foi escolhido na conversa, pergunte via `assistant_question` tipo `single` e valide operações com `search_datadog_sdk`.
+2. **Reuso de cache ou coleta própria:**
+   - Se `/tmp/dd-audit/{mcpSlug}/base-config.json` e `base-telemetry.json` já existirem no sandbox, reaproveite-os.
+   - Caso contrário, rode **1 script `execute_code`** coletando `listLogIndexes()`, `listCatalogEntity`/`search_datadog_entities`, tentativa de `listDashboards`, Estimated Usage (30 d), `metrics.custom` (30 d) e `aggregateLogs` (`status`×`service` 7 d).
 
 **Armadilhas que devem ser respeitadas:**
 - `datadog.estimated_usage.metrics.custom.by_metric` costuma voltar nulo; use o fallback do total `datadog.estimated_usage.metrics.custom` (máximo 30 dias): `< 1.000` séries = `BP-10` **OK**; `≥ 1.000` sem quebra = **Média** no total e `NV` para a quebra.
@@ -64,12 +64,8 @@ Inclua passos acionáveis em `extra[id].steps[]`:
 
 ---
 
-## 5. Contrato de Saída (`/tmp/dd-audit/{mcpSlug}/area-finops-gov.json`)
+## 5. Entrega no Chat e Contrato JSON Opcional (`area-finops-gov.json`)
 
-Grave o JSON validado contendo exatamente:
-- `area: "finops-gov"`, `mcpSlug`, `collectedAt`;
-- `bps[]`: exatamente **4 itens** (`BP-10`, `BP-11`, `BP-28`, `BP-29`); *(a `BP-30` é consolidada pelo orquestrador e calculada pelo motor da `domy-health-report-page`)*;
-- `findings[]` e `extra{}`: prefixos `USO-`, `LOG-` e `GOV-`, ordenados por severidade, cumprindo todos os mínimos de profundidade;
-- `nv[]`: registrar `BP-28` se `listDashboards` não existir no MCP, ou quebra de `BP-10` se `by_metric` voltar nulo acima de 1.000 séries;
-- `rcaCandidates[]`: apenas se houver achado **Crítico** ou **Alto** nesta área (raro; geralmente `[]`);
-- `scoreSignals`: por serviço APM com tráfego, `{ "{service}": { "BP-29": "pass" | "fail" | "nv" } }`.
+- **Entrega avulsa no chat:** entregue Consumo Estimado (`'excedente não avaliado'` sem contrato), status de `BP-10`/`BP-11`/`BP-28`/`BP-29`, fichas `USO-`/`LOG-`/`GOV-` e itens `NV`. Se o usuário pedir Grafana Page, consulte `domy-health-report-page` via `search_skills`.
+- **Contrato JSON (se gravar `/tmp/dd-audit/{mcpSlug}/area-finops-gov.json` no sandbox):**
+  - `area: "finops-gov"`, `mcpSlug`, `collectedAt`, `bps[]` (`BP-10`, `BP-11`, `BP-28`, `BP-29`), `findings[]` + `extra{}` (`USO-`/`LOG-`/`GOV-`), `nv[]`, `rcaCandidates[]` e `scoreSignals` (`BP-29` por serviço).
