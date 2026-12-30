@@ -5,222 +5,342 @@ description: >-
   Datadog MCP e GitHub MCP (sem Bits AI nem IA nativa da Datadog), cobrindo
   todas as 30 boas práticas (BP-01 a BP-30), investigações aprofundadas com
   diagramas Mermaid (fluxo e hipóteses) e score determinístico por serviço,
-  entregue em Grafana Page React nativa (@grafana/pages, variáveis
-  --grafana-page-*, CSS escopado em .dd, 6 abas: Resumo Executivo, Score &
+  entregue em Grafana Page nativa em 6 abas (Resumo Executivo, Score &
   Maturidade, Investigações, Achados, Cobertura & Infra e Verificações). Use
-  para auditoria completa de contas Datadog, Agents/CVEs, segurança,
-  scanners/AAP, monitores, SLOs, Watchdog, APM, hosts, consumo, logs,
-  Synthetics, RUM, Kubernetes, dashboards ou Software Catalog.
+  para auditar contas Datadog, Agents/CVEs, segurança, scanners/AAP, monitores,
+  SLOs, Watchdog, APM, hosts, consumo, logs, Synthetics, RUM, Kubernetes,
+  dashboards ou Software Catalog.
 compatibility: >-
   Requer Grafana Assistant com Datadog MCP Server (somente leitura), GitHub MCP
-  Server (para CVEs do Agent e leitura de código), Grafana Pages React nativo
-  (@grafana/pages) e Node.js para validação.
+  Server (para CVEs do Agent e leitura de código), Grafana Pages e Node.js para
+  validação.
 metadata:
   author: Domy
-  version: "4.0"
+  version: "4.3"
   language: pt-BR
 ---
 
 # Domy · Datadog Account Health Review
 
-Guia completo para auditar contas Datadog em **uma única execução integral** e entregar uma **Grafana Page React nativa** (`pages create`, sem `--html`, `@grafana/pages`, variáveis `--grafana-page-*`) fiel ao template visual aprovado. Placeholders usam `{nome}`, exceto a tag nativa `<assistant_question type='single'>` no Passo 0.
+Guia completo para auditar contas Datadog em uma única execução integral e entregar uma Grafana Page individual por servidor MCP.
+
+**Sumário rápido:**
+- **Parte 1 · Guia de Auditoria e Negócio:** [1. Glossário](#1-glossário-de-siglas-e-termos) · [2. Regras de Ouro](#2-regras-de-ouro) · [3. Passos 0 e 1](#3-passos-iniciais-servidor-mcp-e-page-individual) · [4. Estratégia de Coleta](#4-fase-1--estratégia-de-coleta-e-armadilhas-do-mcp) · [5. Catálogo das 30 Boas Práticas](#5-fase-2--catálogo-das-30-boas-práticas-e-verificações-por-área) · [6. Investigações](#6-fase-3--investigações-aprofundadas-inv-e-diagramas-mermaid) · [7. Score e Severidades](#7-fase-4--sistema-de-pontuação-score-bp-30-e-severidades)
+- **Parte 2 · Contrato Técnico da Page e QA:** [8. Contrato `src/data.ts`](#8-contrato-de-dados-srcdatats-e-profundidade-das-fichas) · [9. Gate em Node](#9-gate-determinístico-em-node-validação-obrigatória) · [10. Contrato Visual `src/App.tsx`](#10-contrato-visual-da-page-srcapptsx) · [11. Capturas e Resposta no Chat](#11-capturas-obrigatórias-entrega-e-resposta-no-chat)
 
 ---
 
-## Regras de Ouro (Execução Completa e Zero Simplificação)
+# PARTE 1 · Guia de Auditoria e Regras de Negócio
 
-1. **Uma execução avalia TUDO:** após o Passo 0 (escolha do MCP Server), execute **todas as fases (Fases 1 a 5)** até a entrega validada sem pausar para confirmações intermediárias (exceto publicação final, se não solicitada).
-2. **Proibido simplificar ou cortar BPs:** todas as **30 BPs (BP-01 a BP-30)**, todas as **investigações (`INV`)** elegíveis e **todos os checks de validação (Node + `pages build` + capturas desktop/400 px/tema claro)** devem rodar antes de encerrar.
-3. **Proibido `NV` por atalho:** marque `NV` (e registre na ficha `NV-001`) **somente** quando a operação não existir no SDK do MCP (confirmado via `search_datadog_sdk` ou lista de ferramentas) ou quando a chamada retornar erro/sem permissão. Nunca deixe blocos inteiros sem coletar por conveniência.
-4. **Somente leitura e sem IA da Datadog:** NUNCA use `execute_code_write` nem ferramentas de IA nativa da Datadog (`bits`, `bits_ai`, `ask`, `chat`, `investigate`, `rca`, `root_cause`, `summary`, `insights`, Watchdog RCA/Explains). Stories do Watchdog são só sinal de entrada.
-5. **Template visual congelado em `src/App.tsx`:** use exclusivamente variáveis `--grafana-page-*` (sem pack externo, sem `pages.design.json`, sem tema Datadog). Em contas novas, copie `src/App.tsx` da Page template existente via `pages add_reference` e troque **apenas `src/data.ts`** (só aplique em `src/App.tsx` as duas extensões pontuais descritas na Fase 5.1 se o template ainda não as tiver).
-6. **Dados estáticos e atuais (sem histórico na Page):** a Page guarda um instantâneo estático da coleta atual (declare isso no subtítulo) e não faz consultas ao vivo nem compara com execuções anteriores (o delta anterior vai só no chat).
-7. **Fatos reais, PT-BR e mascaramento:** PT-BR em frases curtas e claras; fuso do usuário (`America/Sao_Paulo`, explicitado em `meta.collectedAt`); números pt-BR com `tabular-nums`. Todo número vem de chamada real (nunca estime; série vazia de APM = `"sem dado"`, nunca zero confirmado). **Mascaramento obrigatório** em qualquer saída: BP-19 nunca grava valor sensível; nunca exibir chaves API/App; e-mails pessoais só antes do `@`; IP de cliente com `.x`; nunca URL pública de dashboard.
-8. **Rascunho por padrão e somente-leitura na skill:** só publique a Page se o usuário pedir (perguntando antes pasta ou link não listado). Em auditorias normais não chame `skills update` e não use sistema de tarefas/checklist.
+## 1. Glossário de Siglas e Termos
 
----
-
-## Passo 0 · Escolha do MCP Server (antes de qualquer coleta)
-
-1. Liste os MCP Servers da Datadog configurados (`mcp search` com intenção `'Datadog'`). Sem servidor: pare e informe.
-2. **SEMPRE** pergunte qual MCP Server usar com `<assistant_question type='single'>` listando cada servidor, mesmo quando houver só um (reutilize se já respondido nesta conversa).
-3. Não colete nada antes da resposta; use **somente** o servidor escolhido.
-4. Guarde `{mcpName}` (exato) e `{mcpSlug}` (minúsculas, NFD sem acentos, espaços/símbolos→`-`).
-5. Liste todas as ferramentas do servidor. Verificação sem ferramenta disponível vira `NV` (`'não há ferramenta no MCP'`).
+| Sigla | Significado | Contexto na revisão |
+|---|---|---|
+| **BP** | Boa Prática (`BP-01` a `BP-30`) | Item padronizado de auditoria avaliado em toda conta |
+| **NV** | Não Verificado | Sem operação disponível no MCP ou falha de permissão (listado em `NV-001`) |
+| **INV** | Investigação Aprofundada (`INV-001…`) | Análise de causa raiz com hipóteses testadas e diagramas Mermaid |
+| **CRIT** | Critérios do Score | Os 18 critérios objetivos (100 pontos) do Score de Maturidade |
+| **MCP** | Model Context Protocol | Conector somente leitura para Datadog e GitHub |
+| **APM / RUM** | Application Performance / Real User Monitoring | Telemetria de traces/spans de backend e experiência de usuários no frontend |
+| **AAP / DBM** | App and API Protection / Database Monitoring | Proteção contra scanners/bots HTTP e monitoramento profundo de bancos |
+| **PII / SPOF / N+1** | Dados pessoais / Ponto único de falha / Consultas N+1 | Risco de exposição em claro / alerta para 1 só pessoa / chamadas repetidas |
+| **SEC / MON / INF / INT** | Segurança / Monitores / Infraestrutura / Integrações | Categorias e prefixos de fichas (`SEC-`, `MON-`, `SLO-`, `INF-`) |
+| **COR / SYN / USO / GOV** | Correlação / Synthetics / Consumo / Governança | Categorias e prefixos de fichas (`SYN-`, `RUM-`, `USO-`, `LOG-`, `GOV-`) |
 
 ---
 
-## Passo 1 · Page individual, descoberta do template e snapshot em memória
+## 2. Regras de Ouro
 
-Cada MCP Server tem sua própria Page. Nunca misture servidores.
+1. **Uma execução avalia tudo:** após o Passo 0 (escolha do servidor MCP), execute todas as fases até a entrega validada sem pausar para confirmações intermediárias.
+2. **Proibido simplificar ou cortar Boas Práticas:** todas as **30 Boas Práticas (BP-01 a BP-30)**, todas as **Investigações (INV)** elegíveis e todas as validações (Node + build + capturas) devem rodar antes de encerrar.
+3. **Proibido usar `NV` por atalho:** marque `NV` (e detalhe na ficha `NV-001`) somente quando a operação não existir no SDK do MCP (confirmado com `search_datadog_sdk` ou lista de ferramentas) ou quando falhar por erro ou permissão.
+4. **Somente leitura e sem IA nativa da Datadog:**
+   - Nunca use `execute_code_write` nem métodos mutáveis (`create*`, `update*`, `delete*`, `mute*`, `unmute*`, `edit*`, `post*`, `put*`, `patch*`).
+   - Nunca use ferramentas de IA da Datadog (`bits`, `bits_ai`, `ask`, `chat`, `investigate`, `rca`, `root_cause`, `summary`, `insights`, Watchdog RCA/Explains); stories do Watchdog são apenas sinal de entrada.
+5. **Template visual congelado em `src/App.tsx`:** use exclusivamente variáveis `--grafana-page-*` (sem pack externo, sem `pages.design.json`, sem tema Datadog). Copie `src/App.tsx` da Page template existente e troque apenas `src/data.ts`.
+6. **Instantâneo atual e fatos reais (PT-BR):**
+   - A Page exibe dados estáticos da coleta atual (informe no subtítulo), sem consultas ao vivo e sem histórico (o comparativo anterior vai apenas no chat).
+   - Escreva frases curtas em português do Brasil, fuso `America/Sao_Paulo` e números pt-BR (`tabular-nums`). Todo número vem de chamada real; série vazia de APM significa `"sem dado"`, nunca zero confirmado.
+7. **Mascaramento obrigatório e skill somente leitura:**
+   - Nunca grave valores sensíveis de `BP-19`, nunca exiba chaves API/App, trunque e-mails pessoais antes do `@`, mascare o último octeto de IPs de clientes (`.x`) e nunca inclua URL pública de dashboard.
+   - Esta skill é somente leitura durante auditorias.
+
+---
+
+## 3. Passos Iniciais (Servidor MCP e Page Individual)
+
+### Passo 0 · Escolha do Servidor MCP (antes de qualquer coleta)
+1. Liste os servidores MCP da Datadog configurados (`mcp search` com intenção `'Datadog'`). Sem servidor configurado, pare e informe o usuário.
+2. **Sempre** pergunte qual servidor MCP usar por meio de uma **pergunta interativa de seleção única** (componente nativo `assistant_question` tipo `single`) listando cada servidor, mesmo quando houver apenas um. Reutilize a resposta se já foi informada nesta conversa.
+3. Não colete nada antes da resposta e use somente o servidor escolhido.
+4. Guarde `{mcpName}` (nome exato) e `{mcpSlug}` (minúsculas, sem acentos NFD, espaços e símbolos viram `-`).
+5. Liste todas as ferramentas do servidor; verificação sem ferramenta disponível vira `NV` (`'não há ferramenta no MCP'`).
+
+### Passo 1 · Page Individual, Template e Snapshot em Memória
+Cada servidor MCP possui sua própria Page (nunca misture servidores).
 
 - **Identidade:** título `'Domy · Datadog Account Health Review · {mcpName}'`; descrição `'Revisão de saúde da conta Datadog ({mcpName}), com fichas detalhadas, investigações com diagramas Mermaid, score de maturidade e passos de correção.'`; label `mcpServer: '{mcpSlug}'`.
-- **Arquivos obrigatórios em `src/`** (apenas `src/` é salvo com a Page):
-  - `src/App.tsx`: UI e CSS (string `css` em `style`, tudo escopado em `.dd`).
-  - `src/data.ts`: único arquivo que muda por conta/execução.
-  - `src/TEMPLATE.md`: instruções curtas do template.
-- **Descoberta:** busque via `pages list` (`search = '{mcpName}'`, seguindo `nextCursor`) conferindo o sufixo `'· {mcpName}'`.
-  - **Se a Page da conta já existir:** reutilize `pageId` e publicação (`pages edit`). **Antes de sobrescrever `src/data.ts`**, leia em memória um resumo leve do `src/data.ts` anterior (data, score, totais por severidade e achados) **só para o comparativo no chat**; nunca grave na Page nova. Na 1ª execução, omita o delta.
-  - **Se não existir:** crie com `pages create` (runtime React nativo, **sem `--html`**) e procure via `pages list` a Page template de referência (título terminando em `'· Template'` ou começando com `'Domy · Datadog Account Health Review'`):
-    - Encontrando Page template: copie `src/App.tsx` (e `src/TEMPLATE.md`) via `pages add_reference` sem alterar layout/CSS (exceto para incorporar 1 única vez as duas extensões da Fase 5.1 caso ausentes).
-    - Sem nenhuma Page prévia: gere `src/App.tsx` fielmente a partir da spec completa da Fase 5.
+- **Se a Page da conta já existir** (busque via `pages list` conferindo o sufixo `'· {mcpName}'`):
+  - Reutilize `pageId` (`pages edit`).
+  - Antes de sobrescrever `src/data.ts`, leia em memória um resumo leve da execução anterior (data, score, totais por severidade e achados) apenas para o comparativo no chat. Na primeira execução, omita o delta.
+- **Se a Page da conta não existir:**
+  - Crie a Page no runtime React nativo padrão (`pages create` com `@grafana/pages`).
+  - Procure via `pages list` a Page template de referência (título terminando em `'· Template'` ou começando com `'Domy · Datadog Account Health Review'`).
+  - Copie `src/App.tsx` via `pages add_reference` (incorporando uma única vez as 2 extensões da Seção 10.3 apenas se ausentes). Sem Page prévia, gere `src/App.tsx` seguindo a Seção 10.
 
 ---
 
-## Fase 1 · Coleta integral via MCP (salvar brutos em `/tmp/dd-audit/`)
+## 4. Fase 1 · Estratégia de Coleta e Armadilhas do MCP
 
-Antes de montar `src/data.ts`, colete **todos** os blocos da conta (janela padrão: **7 dias**; Watchdog: **30 dias**; downtimes: **90 dias**) registrando hora de início/fim em `America/Sao_Paulo`, e salve em `/tmp/dd-audit/` (`config.json`, `apm.json`, `github.json`).
+Colete todos os dados brutos da conta antes de montar `src/data.ts`, registrando início e fim em `America/Sao_Paulo` (`meta.collectedAt`) e salvando os resultados intermediários em `/tmp/dd-audit/` (`config.json`, `apm.json` e `github.json`).
 
-### Ferramentas MCP, `execute_code` e safeguards
-| Ferramenta | Uso |
-|---|---|
-| `search_datadog_sdk` | **Chame antes de escrever qualquer script** para validar operações e nomes de classes disponíveis no MCP escolhido. |
-| `execute_code` | Meio principal: um script JS por bloco que chama várias APIs (`try/catch` por item) e devolve só o necessário. |
-| `search_datadog_monitors` | Busca complementar de monitores por texto/tags (`include_tags:['*']`); não traz `notify_no_data` nem `silenced`. |
-| `search_datadog_hosts` | Inventário de hosts via SQL (`hostname`, `os`, `agent_version`, `tags->'env'`; `modification_detected_at` não é último report). |
-| `search_datadog_entities` / `get_datadog_entity_schema` | Entidades do Software Catalog e dependências. |
-| `search_datadog_rum_events` | Eventos RUM brutos (não usar para contagem; use `v2.RUMApi` e métricas de sessões). |
+- **Estratégia:** prefira `execute_code` (um script JavaScript por bloco temático chamando APIs de `@datadog/datadog-api-client` com `try/catch` por item e retornando apenas os campos necessários).
+- **Janelas padrão:** 7 dias para métricas, spans, logs e alertas; 30 dias para Watchdog, deploys e consumo máximo; 90 dias para downtimes.
+- **Rate limit e paginação:** trate HTTP `429` (`X-RateLimit-Reset` ou backoff curto, máximo 3 tentativas) e pagine até o fim com teto seguro, registrando caso o teto seja atingido.
+- **Inventário obrigatório (`meta.doneP1`):** colete as contagens exatas de **8 itens** — monitores, SLOs, usuários, testes Synthetics, aplicações RUM, índices de logs, hosts e serviços APM.
 
-- **Safeguards obrigatórios no `execute_code`:** (a) **Somente leitura estrita** — nunca usar `execute_code_write` nem métodos `create*`/`update*`/`delete*`/`mute*`/`unmute*`/`edit*`/`post*`/`put*`/`patch*`; (b) **Rate limit/paginação** — tratar HTTP `429` (`X-RateLimit-Reset` ou backoff curto, máx. 3 tentativas) e paginar até o fim com teto seguro (registrando se atingir).
-- **Chamadas SDK e ferramentas testadas:**
-  - Monitores: `v1.MonitorsApi.listMonitors({pageSize:1000})` (`id`, `name`, `type`, `overall_state`, `overall_state_modified`, `message`, `query`, `tags`, `options.notify_no_data`, `options.no_data_timeframe`, `options.silenced`, `priority`).
-  - SLOs: `v1.ServiceLevelObjectivesApi.listSLOs({limit:1000})`. Synthetics: `v1.SyntheticsApi.listTests()`. Logs indexes: `v1.LogsIndexesApi.listLogIndexes()`. RUM: `v2.RUMApi.getRUMApplications()`.
-  - Usuários: `v2.UsersApi.listUsers({pageSize:100, filter:'@'})` (`filter` obrigatório; roles em `included` type `roles` via `relationships.roles.data`; status em `attributes.status`/`disabled`).
-  - Chaves API/App, Downtimes (`v2.DowntimesApi.listDowntimes`) e Dashboards (`v1.DashboardsApi.listDashboards`): confira via `search_datadog_sdk`; sem operação no MCP = `NV` (registrar em `NV-001`).
-  - Hosts: `v1.HostsApi.listHosts` (`lastReportedTime`, `up`, `apps`, `meta.agentVersion`, `tagsBySource`); alternativa `get_datadog_metric` `system.cpu.idle` by `host` (1 h).
-  - Spans: `v2.SpansApi.aggregateSpans`/`listSpansGet` (só spans indexados; taxa de erro via `v1.MetricsApi.queryMetrics` com `trace.*.hits`/`trace.*.errors`; máx. 10.000 grupos → `limit` baixo e ≤ 2 dimensões).
-  - Logs: `v2.LogsApi.aggregateLogs` e `analyze_datadog_logs` (`SELECT status, count(*) FROM logs GROUP BY status`, `from: now-7d`; vazio = 0 logs).
-  - Eventos/Watchdog: `v2.EventsApi.listEvents` e `aggregate_events` (alertas agrupados por `@monitor.id`, pois `monitor_id`/`monitor`/`title` voltam vazios; fontes: `*` por `source`).
-  - `aggregate_spans`: atributos com `@`; valores com espaço/`:`/`/` entre aspas; sem regex nem colchetes em wildcard.
-  - `get_datadog_metric`: `datadog.estimated_usage.metrics.custom.by_metric` costuma voltar nulo; fallback total `datadog.estimated_usage.metrics.custom` (máx. 30 d): `< 1.000` = BP-10 OK; senão `NV` para a quebra.
+### Armadilhas reais das APIs Datadog MCP (o que o schema não avisa)
+- **`search_datadog_sdk` primeiro:** sempre valide os nomes de classes e operações disponíveis antes de escrever scripts; se uma operação não existir (por exemplo, `listDashboards` ou `DowntimesApi`), marque as BPs ligadas como `NV` e registre em `NV-001`.
+- **Monitores:** `search_datadog_monitors` não traz `options.notify_no_data` nem `options.silenced`; use `v1.MonitorsApi.listMonitors({pageSize:1000})`.
+- **Usuários:** `v2.UsersApi.listUsers({pageSize:100, filter:'@'})` exige `filter`; roles vêm em `included` (`type: roles` ligadas por `relationships.roles.data`).
+- **Hosts:** `modification_detected_at` em `search_datadog_hosts` não é o último report (use `v1.HostsApi.listHosts` ou `system.cpu.idle` por `host` em 1 hora); ao medir disco (`system.disk.in_use`), ignore partições loop `snap` em 100%.
+- **RUM:** não use `search_datadog_rum_events` para contagem (use `v2.RUMApi.getRUMApplications()` e métricas de sessões).
+- **Eventos de alerta:** em `aggregate_events` (`source:alert`), agrupe por `@monitor.id` (`monitor_id`, `monitor` e `title` voltam vazios); para fontes, agrupe `*` por `source`.
+- **Spans e taxa de erro:**
+  - `v2.SpansApi.aggregateSpans`/`listSpansGet` cobrem apenas spans indexados (limite 10.000 grupos: use `limit` baixo e até 2 dimensões; atributos com `@`; valores com espaço, `:` ou `/` entre aspas; sem regex nem colchetes).
+  - Para taxa de erro, use `trace.*.hits` e `trace.*.errors` via `v1.MetricsApi.queryMetrics`.
+- **Métricas customizadas e logs:**
+  - `datadog.estimated_usage.metrics.custom.by_metric` costuma voltar nulo; use fallback do total `datadog.estimated_usage.metrics.custom` (máximo em 30 dias).
+  - Em `analyze_datadog_logs` (`SELECT status, count(*) FROM logs GROUP BY status`, `from: now-7d`), resultado vazio significa 0 logs.
 
 ---
 
-## Fase 2 · Auditoria completa 30/30 BPs e Frentes Prioritárias
+## 5. Fase 2 · Catálogo das 30 Boas Práticas e Verificações por Área
 
-Audite **todas as 30 BPs** (nenhuma omitida). Cada BP produz exatamente 1 item em `bps[]` (`st: 'OK'|'Crítico'|'Alta'|'Média'|'Baixa'|'NV'`, `note` citando a ficha ou motivo da `NV`).
+Esta seção é a **fonte única da verdade** do que auditar. Todas as 30 Boas Práticas (`BP-01` a `BP-30`) geram exatamente 1 entrada em `bps[]` (`st: 'OK' | 'Crítico' | 'Alta' | 'Média' | 'Baixa' | 'NV'`, com `note` citando a ficha ou o motivo da `NV`).
 
-### 1. Segurança (profundidade máxima)
-- **Agents & CVEs (GitHub `DataDog/datadog-agent`):** compare `agent_version` dos hosts com `get_latest_release`; leia Security Notes e Upgrade Notes entre a instalada e a última. Para cada CVE: release que corrige, componente, CVSS/`'—'` e **aplicabilidade real** cruzada com SO e apps/checks dos hosts (`Aplica`/`Condicional`/`Não aplica` + motivo). Sem ler intermediárias = `NV` e não Crítico; CVE aplicável corrigido = **Crítico**.
-- **BP-13 (Segurança da conta):** usuários inativos com role Admin (**Alta**); chaves sem uso > 90 d ou criadas há > 1 ano e Admins > 3 ou > 10% ativos (**Média**); demais usuários inativos (**Baixa**); sem SSO/SAML ou MFA (**Info**). Nunca exibir valores de chaves.
-- **BP-19 (Dados sensíveis em spans):** `@http.url` top 100 e buscas `*token=*`, `*password=*`, `*senha=*`, `*api_key=*`, `*apikey=*`, `*authorization*`, `*secret*`, e-mails, CPF em `@http.url`, `@http.url_details.queryString`, `@db.statement`, `@error.message`. **Alta:** credencial/PII em claro; **Média:** query strings não ofuscadas (404 de scanner não é achado). Nunca grave o valor.
-- **BP-26 (Scanners, bots e AAP):** `aggregate_spans` 7 d HTTP público por `service`, `@http.client_ip`/`@network.client.ip`, `@http.useragent`, `@http.status_code`, `@http.url_details.port`. IPs > 100 404/403, UAs (`sqlmap`, `nikto`, `nuclei`, `zgrab`, `masscan`, `curl`, `python-requests`, `Go-http-client`, `wpscan`) ou falsos, rotas típicas (`/.env`, `/wp-admin`, `/.git`, `/phpmyadmin`, `/actuator`, `/cgi-bin`), POST multipart raiz boundary fixo; AAP (`@appsec.*`, `_dd.appsec.enabled`, `source:appsec`, `search_datadog_security_signals`). **Alta:** acha 200/5xx, porta interna exposta ou distorce erro; **Média:** público c/ scanner relevante sem AAP; **Baixa:** AAP sem bloqueio. Correção: `DD_APPSEC_ENABLED=true`, WAF/firewall, fechar portas, rate limit.
+As verificações marcadas como `Categoria` são igualmente obrigatórias.
 
-### 2. Confiabilidade, Alertas e Infraestrutura (profundidade máxima)
-- **Monitores e alertas perdidos:** em `listMonitors`, calcule contagem por estado (Alert, No Data, OK, Warn), monitores sem `@handle` (`@[\w.\-+]+`), monitores só para usuários desativados (cruzando com `listUsers`), alertas `[TESTE]`/billing em Alert, e **cruze com `aggregate_events` `source:alert` (7 d) para quantificar alertas disparados e perdidos** (**Alta**).
-- **Cobertura APM de produção (`services[]`):** liste 100% dos serviços com tráfego 7 d em `env:prod` por `trace.*.hits` (pico/h) e cruze com monitores `trace-analytics`/`query alert` `trace.*` (erro e latência; monitores em No Data, sem destinatário ou silenciados não contam). Série vazia = `"sem dado"`, nunca zero confirmado. **Alta:** prod sem erro (ou sem erro+latência); **Média:** só sem latência; **Baixa:** sem tráfego relevante.
-- **Hosts (`hosts[]`):** estado ativo (`up`), `apps`, disco máximo 7 d (`system.disk.in_use`, partição de dados mais cheia **ignorando loops `snap` em 100%**) e `ntp.offset` máximo absoluto 7 d (`null` se sem métrica). Se disco > 85%, analise tendência 7 d/30 d para estimar saturação.
-- **Watchdog (30 d):** `search_datadog_events` `source:watchdog` deduplicado por `story_key` (`/watchdog/story/{storyKey}`); 1 achado por serviço (**Alta:** ongoing prod ou ≥ 3 stories; **Média:** demais).
-- **BP-01** (`notify_no_data` falso/ausente em prod = **Média**), **BP-02** (> 20 transições 7 d ou Alert/Warn `overall_state_modified` > 7 d = **Média**), **BP-03** (higiene: tags `service`/`team`/`env`, @-handle, runbook, variáveis = **Baixa**), **BP-04** (SLOs: budget < 0% = **Alta**; prod sem SLO = **Média**; sem burn rate = **Baixa**), **BP-08** (hosts sem reportar: prod > 1 h = **Alta**; outros = **Média**; > 30 d = **Baixa**), **BP-09** (Kubernetes: Cluster Agent, kube-state-metrics, tags, orchestrator; sem K8s = `OK`), **BP-20** (downtimes/mutes 90 d: prod/amplo sem fim = **Alta**; > 30 d = **Média**; recorrente sem dono = **Baixa**), **BP-21** (SPOF: pessoa > 50% crítico ou todos desativados = **Alta**; prod 1 pessoa = **Média**; crítico sem on-call = **Baixa**), **BP-22** (disco > 85% sem monitor = **Alta**; prod sem monitor disco = **Média**; só limite fixo sem `forecast(` = **Baixa**), **BP-24** (checks Agent 24 h / eventos 7 d: crítico erro prod > 1 h = **Alta**; > 5 falhas 7 d ou > 3 reinícios = **Média**; integração sem métricas 24 h = **Baixa**; sem dado = `NV`), **BP-25** (`ntp.offset`: > 60 s prod = **Alta**; 1–60 s = **Média**; < 1 s = `OK`; sem métrica = **Baixa**), **BP-27** (tags nuvem `aws.*`/`gcp.*`/`azure.*`: bancos/LBs prod sem `env`/`service` = **Média**; > 20% sem `env` = **Baixa**; sem nuvem = `OK`), **INT** (coletores parados via No Data / Private Locations `"stopped reporting"`).
+### 5.1 Segurança (`SEC`) — Frente Prioritária
+| Código | Nome | O que verificar e como coletar | Critério de severidade | Peso no Score |
+|---|---|---|---|---|
+| `Categoria` | Agents desatualizados e CVEs | Comparar `agent_version` dos hosts com `DataDog/datadog-agent` (`get_latest_release`, Security Notes e Upgrade Notes). Avaliar cada CVE por release, componente, CVSS e aplicabilidade real (SO e checks ativos). | **Crítico:** CVE aplicável corrigido em release posterior. Sem ler releases intermediárias, registrar `NV` e não classificar como Crítico. | — |
+| `BP-13` | Segurança da conta | Auditar usuários (`listUsers`: `attributes.status`/`disabled`, roles), inativos com role Admin, demais inativos, total de Admins, chaves API/App sem uso há mais de 90 dias ou criadas há mais de 1 ano, e SSO/SAML/MFA. | **Alta:** inativo com role Admin. **Média:** chaves antigas/sem uso ou Admins acima de 3 (ou mais de 10% dos ativos). **Baixa:** demais inativos. **Info:** sem SSO/MFA. | — |
+| `BP-19` | Dados sensíveis em spans | Inspecionar `@http.url` (top 100) e buscar `*token=*`, `*password=*`, `*senha=*`, `*api_key=*`, `*apikey=*`, `*authorization*`, `*secret*`, e-mails e CPF em URL, queryString, `@db.statement` e `@error.message`. | **Alta:** credencial ou PII em claro. **Média:** query strings não ofuscadas. Rotas 404 de scanner não geram achado. | Qualidade: **5** |
+| `BP-26` | Scanners, bots e AAP | Agrupar spans HTTP públicas (7 dias) por `service`, IP cliente, User-Agent, status e porta. Procurar IPs com mais de 100 erros 404/403, User-Agents de scanner (`sqlmap`, `nikto`, `nuclei`, `zgrab`, `masscan`, `curl`, `python-requests`, `Go-http-client`, `wpscan`), rotas típicas (`/.env`, `/wp-admin`, `/.git`, `/phpmyadmin`, `/actuator`, `/cgi-bin`), POST multipart na raiz e status do AAP (`@appsec.*`, `_dd.appsec.enabled`, `source:appsec`). | **Alta:** scanner acha rota 200/5xx, entra por porta interna exposta ou distorce taxa de erro. **Média:** serviço público com varredura relevante sem AAP. **Baixa:** AAP ativo sem bloqueio. Correção: `DD_APPSEC_ENABLED=true`, WAF/firewall, fechar portas e rate limit. | — |
 
-### 3. Performance, APM, Correlação, Synthetics, RUM, Consumo e Governança
-- **APM:** hits, erros, taxa de erro 7 d, **p50/p95/p99 atual vs semana anterior**, top endpoints ofensores, `env`/`service`/`version`.
-- **BP-05** (Unified tags `env`/`service`/`version` em spans/hosts/containers/logs/Synthetics = **Média**), **BP-06** (`CARDINALITY` `resource_name` 7 d > 500 ou rotas c/ IDs = **Média**), **BP-07** (`ingested_spans` vs `indexed_spans`: < 0,1% c/ erro, > 50% ou sem retention filter = **Média**; sem dado = `NV`), **BP-15** (propagação 3–5 traces = **Média**; `DD_TRACE_PROPAGATION_STYLE=datadog,tracecontext`), **BP-16** (runtime metrics 24 h = **Baixa** ou **Média** c/ latência/INV; `DD_RUNTIME_METRICS_ENABLED=true`), **BP-17** (profiler = **Baixa** ou **Média** c/ latência Inconclusiva; sem atribuição = `NV`; `DD_PROFILING_ENABLED=true`), **BP-18** (5xx `status:ok`, 4xx ≠ 429 error > 1% ou > 100 spans, erro sem `@error.type`/`@error.message` = **Média**; `DD_TRACE_HTTP_SERVER_ERROR_STATUSES=500-599`), **BP-23** (deploys 30 d = **Baixa** ou **Média** c/ hipótese Inconclusiva; `DD_VERSION`, `datadog-ci`).
-- **COR:** Trace↔Logs (`analyze_datadog_logs` 7 d: 0 logs = `'APM sem logs no Datadog'` **Média**; c/ logs = `%` `@dd.trace_id:*`); Trace↔DBM (SEMPRE `NV` em `NV-001`, recomendar `DD_DBM_PROPAGATION_MODE=full`); APM↔Código (`@git.repository_url:*`/`id:*`, **Baixa** ou **Média** c/ erro alto; `DD_GIT_REPOSITORY_URL`, `DD_GIT_COMMIT_SHA`).
-- **BP-12 (Synthetics):** total, pausados (`status:paused`), tipos, Private Locations (`"stopped reporting"`), domínios públicos (**Alta:** público sem teste ativo; **Média:** pausado/falhando > 24 h; **Baixa:** 1 location/sem destino).
-- **BP-14 (RUM):** aplicações, sessões, `@_dd.origin:rum` (**Média:** sem spans correlacionadas ou Session Replay `allow`; **Baixa:** sem `version`/`env`).
-- **USO:** Estimated Usage (sem contrato = Info em nota); **BP-10** (custom metrics > 1.000/alta cardinalidade = **Média**, fallback total); **BP-11** (índices, retenção, exclusion filters, debug/health > 30% = **Média**).
-- **GOV:** **BP-28** (dashboards: público c/ dados internos = **Média**; abandonados/duplicados/sem tags/prod sem dashboard = **Baixa**; sem API = `NV`); **BP-29** (Software Catalog: prod sem entidade ou `tier` = **Média**; < 60% = **Baixa**; `entity.datadog.yaml` v3); **BP-30** (Score de maturidade).
+### 5.2 Monitores e Alertas (`MON`) — Frente Prioritária
+| Código | Nome | O que verificar e como coletar | Critério de severidade | Peso no Score |
+|---|---|---|---|---|
+| `Categoria` | Alertas perdidos e sem destino | Em `listMonitors` (`id`, `name`, `type`, `overall_state`, `message`, `query`, `tags`, `priority`), contar por estado (`Alert`, `No Data`, `OK`, `Warn`), checar ausência de `@handle` (regex `@[\w.\-+]+`) ou destinatários desativados, cruzar com `source:alert` (7 dias) para quantificar alertas perdidos e checar alertas `[TESTE]`/billing em `Alert`. | **Alta:** alertas em produção sem destinatário ou com disparos perdidos em 7 dias. **Média:** alertas `[TESTE]` ou de billing presos em `Alert`. | — |
+| `Categoria` | Cobertura APM de produção | Listar 100% dos serviços de produção em `services[]` (`trace.*.hits` pico/h em `env:prod`, 7 dias) e cruzar com monitores `trace-analytics`/`query alert` `trace.*` de erro e latência. Monitores em No Data, sem destino ou silenciados não contam. | **Alta:** serviço de produção com tráfego sem monitor de erro (ou sem erro e latência). **Média:** apenas sem monitor de latência. **Baixa:** sem tráfego relevante. | Alertas: **15** (Erro 10 + Latência 5) |
+| `BP-01` | Alerta de No Data | Verificar `options.notify_no_data` falso ou ausente nos monitores de produção (identificando os monitores de consulta e `no_data_timeframe`). | **Média:** monitor de produção sem notificação de No Data. | Alertas: **5** (junto com `BP-20`) |
+| `BP-02` | Monitores ruidosos ou presos | Contar transições em 7 dias (`aggregate_events` `source:alert` por `@monitor.id`) e checar `overall_state_modified` em monitores em `Alert`/`Warn`. | **Média:** mais de 20 transições em 7 dias ou estado `Alert`/`Warn` preso há mais de 7 dias. | — |
+| `BP-03` | Higiene de monitores | Conferir presença de tags (`service`, `team`, `env`), `@handle`, link de runbook ou dashboard e variáveis dinâmicas na mensagem. | **Baixa:** monitores sem tags padronizadas, sem destinatário, sem runbook ou sem variáveis. | — |
+| `BP-04` | Objetivos de Nível de Serviço (SLOs) | Coletar `v1.ServiceLevelObjectivesApi.listSLOs({limit:1000})` verificando quantidade, alvo, janela, status, error budget e cobertura dos serviços de produção. | **Alta:** error budget negativo (`< 0%`). **Média:** serviço de produção sem SLO. **Baixa:** SLO sem alerta de burn rate. | Alertas: **5** |
+| `BP-20` | Downtimes e mutes esquecidos | Verificar `options.silenced`, downtimes (`v2.DowntimesApi.listDowntimes`) e eventos `source:downtime` (90 dias). | **Alta:** mute ou downtime sem fim em produção ou escopo amplo. **Média:** duração acima de 30 dias. **Baixa:** recorrente sem dono. Sem API no MCP: `NV`. | Alertas: **5** (junto com `BP-01`) |
+| `BP-21` | Destinatário único (SPOF) | Classificar destinatários entre pessoa individual, canal de equipe (`@slack-*`, `@teams-*`, `@webhook-*`, e-mail de grupo) e on-call (`@pagerduty-*`, `@opsgenie-*`, `@oncall-*`, `@incident-*`). | **Alta:** pessoa recebe mais de 50% dos monitores de serviço crítico ou todos os destinatários estão desativados. **Média:** produção notificando apenas uma pessoa. **Baixa:** serviço crítico sem on-call. | Alertas: **5** |
+| `BP-22` | Forecast de capacidade | Verificar monitores com `forecast(` ou sobre `system.disk.*`/`system.mem.pct_usable`, cruzando com o uso máximo de disco em 7 dias (e tendência de 7/30 dias se acima de 85%). | **Alta:** disco acima de 85% sem monitor. **Média:** host de produção sem monitor de disco. **Baixa:** apenas limite fixo (sem `forecast(`). | — |
+| `BP-23` | Rastreio de deploys | Checar versões por serviço (30 dias) e eventos `deployment`, `github`, `jenkins`, `gitlab`, `argocd` ou `kubernetes`. | **Média:** quando houver hipótese de deploy inconclusiva em investigação. **Baixa:** serviços sem rastreio de versão/deploy. Correção: `DD_VERSION` e `datadog-ci`. | Governança: **5** |
 
-### Lista obrigatória das 30 BPs (`bps[]` tem exatamente 30 itens)
-`BP-01` No Data · `BP-02` Monitores ruidosos/presos · `BP-03` Higiene de monitores · `BP-04` SLOs · `BP-05` Unified tags · `BP-06` Cardinalidade · `BP-07` Retenção de traces · `BP-08` Hosts sem reportar · `BP-09` Kubernetes · `BP-10` Custom metrics · `BP-11` Higiene de logs · `BP-12` Synthetics · `BP-13` Segurança da conta · `BP-14` RUM · `BP-15` Propagação · `BP-16` Runtime metrics · `BP-17` Profiler · `BP-18` Erros HTTP · `BP-19` Dados sensíveis · `BP-20` Downtimes e mutes · `BP-21` Destinatário único · `BP-22` Forecast de capacidade · `BP-23` Deploys · `BP-24` Checks do Agent · `BP-25` NTP · `BP-26` Scanners e bots · `BP-27` Tags de nuvem · `BP-28` Dashboards · `BP-29` Software Catalog · `BP-30` Maturidade.
+### 5.3 Aplicações e Performance (`APM`) — Frente Prioritária
+| Código | Nome | O que verificar e como coletar | Critério de severidade | Peso no Score |
+|---|---|---|---|---|
+| `Categoria` | Saúde dos serviços APM | Avaliar hits, erros, taxa de erro (7 dias), p50/p95/p99 atual comparado à semana anterior, top endpoints ofensores e tags `env`/`service`/`version`. | Sinalizar serviços sem `version`, com nome genérico, erro alto ou regressão de latência (disparam Investigação na Fase 3). | — |
+| `Categoria` | Alertas Watchdog (30 dias) | Coletar `v2.EventsApi.listEvents` / `search_datadog_events` com `source:watchdog` deduplicado por `story_key` (`/watchdog/story/{storyKey}`), agrupando 1 achado por serviço. | **Alta:** story `ongoing` em `env:prod` ou 3 ou mais stories no serviço. **Média:** demais stories. | — |
+| `BP-05` | Unified Service Tagging | Comparar valores de `env`, `service` e `version` entre spans APM, hosts, containers, logs e Synthetics. | **Média:** grafias diferentes de `env`, hosts/containers APM sem `service`/`env` ou `version` divergente entre APM e logs. | Sinais: **5** |
+| `BP-06` | Cardinalidade de recursos | Calcular `CARDINALITY` de `resource_name` por serviço (7 dias) e procurar rotas contendo IDs dinâmicos. | **Média:** mais de 500 recursos distintos por serviço ou rotas com IDs não parametrizados. | Qualidade: **5** |
+| `BP-07` | Retenção de traces | Comparar `datadog.estimated_usage.apm.ingested_spans` e `indexed_spans` (7 dias e mês) e presença de retention filter para erros. | **Média:** retenção abaixo de 0,1% com erro relevante, acima de 50% ou sem filtro de retenção de erros. Sem dado: `NV`. | — |
+| `BP-15` | Propagação de contexto | Inspecionar spans `client`/`producer` (`@peer.service`/`@out.host`) em 3 a 5 traces distribuídos. | **Média:** traces quebrados, mais de 80% com apenas 1 serviço apesar de chamadas externas ou estilos divergentes. Correção: `DD_TRACE_PROPAGATION_STYLE=datadog,tracecontext`. | Sinais: **5** |
+| `BP-16` | Runtime metrics | Verificar métricas `runtime.*`, `jvm.*`, `runtime.{node,python,dotnet,go,ruby}.*` por serviço (24 horas). | **Média:** serviço com problema de latência ou em investigação. **Baixa:** demais serviços sem runtime metrics. Correção: `DD_RUNTIME_METRICS_ENABLED=true`. | Sinais: **5** |
+| `BP-17` | Continuous Profiler | Verificar `datadog.estimated_usage.profiling.{hosts,containers}` e spans com `@_dd.profiling.enabled:1` por serviço. | **Média:** serviço com latência inconclusiva. **Baixa:** demais sem profiler. Sem atribuição por serviço: `NV`. Correção: `DD_PROFILING_ENABLED=true`. | Sinais: **5** |
+| `BP-18` | Mapeamento de erros HTTP | Agrupar spans HTTP top-level por `service`, `@http.status_code` e `status`. | **Média:** respostas 5xx com `status:ok`, 4xx (exceto 429) marcadas como erro acima de 1% ou 100 spans, ou erro sem `@error.type`/`@error.message`. Correção: `DD_TRACE_HTTP_SERVER_ERROR_STATUSES=500-599`. | Qualidade: **5** (apenas serviços HTTP) |
+
+### 5.4 Infraestrutura e Integrações (`INF` / `INT`)
+| Código | Nome | O que verificar e como coletar | Critério de severidade | Peso no Score |
+|---|---|---|---|---|
+| `Categoria` | Inventário e saúde dos hosts | Conferir hosts sem tag `env`, comparar `datadog.estimated_usage.hosts` (máximo do mês) com o inventário e montar `hosts[]` (`up`, `apps`, disco máximo 7 dias ignorando loops `snap` em 100%, `ntp.offset` ou `null`). | **Média:** hosts de produção sem tag `env` ou discrepância relevante entre inventário e consumo. | — |
+| `Categoria` | Coletores parados (`INT`) | Identificar coletores e integrações parados via monitores em `No Data` ou Private Locations com `"stopped reporting"`, correlacionando com `BP-24`. | **Alta:** coletor crítico de produção parado. **Média:** coletor auxiliar ou Private Location parada. | — |
+| `BP-08` | Hosts sem reportar | Verificar `up` e `lastReportedTime` em `v1.HostsApi.listHosts`. | **Alta:** host de produção sem reportar há mais de 1 hora. **Média:** outros ambientes. **Baixa:** inativo há mais de 30 dias. | — |
+| `BP-09` | Kubernetes | Verificar presença de `kubernetes.*`, `kubernetes_state.*` e `kube_cluster_name`; se existir, checar Cluster Agent, kube-state-metrics, tags e `datadog.orchestrator.*`. | Sem Kubernetes na conta: `OK`. Com Kubernetes: **Média** se faltarem Cluster Agent, tags essenciais ou Orchestrator. | — |
+| `BP-24` | Checks do Datadog Agent | Consultar `datadog.agent.running`, `datadog.agent.check_status`/`checks.*` (24 horas) e eventos `source:datadog`/`agent` (7 dias). | **Alta:** check crítico em erro em produção há mais de 1 hora. **Média:** mais de 5 falhas em 7 dias ou mais de 3 reinícios. **Baixa:** integração sem métricas em 24 horas. Sem dado: `NV`. | — |
+| `BP-25` | Sincronização NTP (relógio) | Consultar máximo absoluto de `ntp.offset` por host (7 dias; `null` se sem métrica). | **Alta:** desvio acima de 60 segundos em produção. **Média:** desvio entre 1 e 60 segundos. **Baixa:** sem métrica. **OK:** abaixo de 1 segundo. | — |
+| `BP-27` | Tags em integrações de nuvem | Verificar `aws.*`, `gcp.*`, `azure.*` e `cloud_provider` quanto ao percentual sem `env`, `team` e `service`. | **Média:** bancos ou Load Balancers de produção sem `env`/`service`. **Baixa:** mais de 20% sem `env`. Sem nuvem integrada: `OK`. | — |
+
+### 5.5 Correlação entre Telemetrias (`COR`)
+| Código | Nome | O que verificar e como coletar | Critério de severidade | Peso no Score |
+|---|---|---|---|---|
+| `Categoria` | Trace ↔ Logs | Rodar `analyze_datadog_logs` (7 dias). Se 0 logs, gerar 1 achado `'APM sem logs no Datadog'`; se houver logs, calcular percentual com `@dd.trace_id:*` por serviço. | **Média:** conta APM sem logs no Datadog ou serviços sem correlação de `trace_id`. | Sinais: **10** |
+| `Categoria` | Trace ↔ DBM | Sempre `NV` (`'não há ferramenta de DBM no MCP'`); registrar em `NV-001` e recomendar `DD_DBM_PROPAGATION_MODE=full`. | Não gera achado próprio (apenas item em `NV-001`). | — |
+| `Categoria` | APM ↔ Código-fonte | Verificar presença de `@git.repository_url:*` e `@git.repository.id:*` por serviço e tentar leitura no commit via GitHub MCP (sem acesso: `NV` em `NV-001`). | **Média:** serviços com taxa de erro alta sem repositório vinculado. **Baixa:** demais serviços sem vínculo. Correção: `DD_GIT_REPOSITORY_URL`, `DD_GIT_COMMIT_SHA`. | Governança: **5** |
+
+### 5.6 Monitoramento Sintético e Experiência do Usuário (`SYN` / `RUM`)
+| Código | Nome | O que verificar e como coletar | Critério de severidade | Peso no Score |
+|---|---|---|---|---|
+| `BP-12` | Testes Synthetics | Avaliar `v1.SyntheticsApi.listTests()` (total, pausados `status:paused`, tipos, locations, Private Locations com `"stopped reporting"`) cruzando com domínios públicos das spans. | **Alta:** serviço público sem teste ativo. **Média:** teste pausado ou falhando há mais de 24 horas. **Baixa:** apenas 1 location ou sem destinatário. | Alertas: **5** (apenas serviço público) |
+| `BP-14` | Real User Monitoring (RUM) | Verificar `v2.RUMApi.getRUMApplications()`, sessões estimadas, privacidade do Session Replay e correlação `@_dd.origin:rum` com APM. | **Média:** RUM sem spans correlacionadas ou Session Replay como `allow`. **Baixa:** sem `version` ou `env`. | Sinais: **5** (apenas serviço com frontend) |
+
+### 5.7 Consumo e FinOps (`USO`)
+| Código | Nome | O que verificar e como coletar | Critério de severidade | Peso no Score |
+|---|---|---|---|---|
+| `Categoria` | Consumo Estimado | Coletar Estimated Usage por produto (hosts, custom metrics, spans ingeridos/indexados, logs, RUM, Synthetics). | Sem contrato informado: **Info** em nota (`'excedente não avaliado'`). | — |
+| `BP-10` | Métricas customizadas | Verificar top 10 por `metric_name` ou usar fallback do total `datadog.estimated_usage.metrics.custom` (máximo em 30 dias). | **Média:** mais de 1.000 séries ou tags de alta cardinalidade. Abaixo de 1.000 no total: `OK`; acima sem quebra: `NV` para a quebra. | — |
+| `BP-11` | Higiene de logs | Analisar `v1.LogsIndexesApi.listLogIndexes()` (índices, retenção, exclusion filters) e distribuição por status/serviço (`v2.LogsApi.aggregateLogs`) e health checks. | **Média:** logs de `debug` ou health checks acima de 30%, ou índice sem quota ou filtro de exclusão. | — |
+
+### 5.8 Governança (`GOV`)
+| Código | Nome | O que verificar e como coletar | Critério de severidade | Peso no Score |
+|---|---|---|---|---|
+| `BP-28` | Higiene de dashboards | Quando existir `v1.DashboardsApi.listDashboards`, avaliar abandonados, duplicados, sem tags, autor inexistente, widgets sem dado (até 20), públicos e serviços de produção sem dashboard. | **Média:** dashboard público exibindo dados internos. **Baixa:** demais problemas de higiene. Sem API no MCP: `NV` em `NV-001`. | — |
+| `BP-29` | Software Catalog | Avaliar `v2.SoftwareCatalogApi.listCatalogEntity` / `search_datadog_entities` (`owner`/`team`, `tier`, `lifecycle`, `languages`, `links`, `contacts`, `integrations`, `dependsOn`). | **Média:** serviço de produção sem entidade ou sem `tier`. **Baixa:** completude abaixo de 60%. Correção: `entity.datadog.yaml` v3. | Governança: **5** |
+| `BP-30` | Score de Maturidade | Consolidar pontuação determinística dos 18 critérios (Seção 7) por serviço e para a conta. | **Info:** resumo da maturidade e plano de evolução na aba `Score & Maturidade`. | — |
 
 ---
 
-## Fase 3 · Investigações Aprofundadas (`INV`) com Mermaid, `.steps` e `.hyp`
+## 6. Fase 3 · Investigações Aprofundadas (INV) e Diagramas Mermaid
 
-- **Gatilho e teto:** dispare `INV` para **todos os achados Críticos e Altos** + todo serviço APM com taxa de erro ≥ 5% (ou ≥ 1% c/ > 100 erros 7 d), p95/p99 +50% ou p95 > 1 s HTTP, ou Watchdog de erro/latência — até o teto de **8 INVs** priorizadas nesta ordem: `1º Críticos → 2º APM prod → 3º Segurança Altos → 4º Confiabilidade/Alertas Altos`. Nunca duplique alvo + mesma causa.
-- **Trilha APM:** (1) sintoma + série temporal (`aggregate_spans` `interval`) vs semana anterior; (2) recorte por endpoint, status, `@error.type`/`message`, `env`, `host`, `version`, porta, IP/UA; (3) **3 a 5 traces reais** via `get_datadog_trace` (root span, caminho crítico, spans c/ erro ou maior latência, chamadas repetitivas N+1 agrupadas e desfecho); (4) **3 a 6 hipóteses testadas** com queries e números desta coleta (`Confirmada` / `Plausível` / `Possível` / `Descartada`); (5) inspeção de código via GitHub MCP no commit das spans (sem acesso = `NV` + motivo); (6) conclusão (**Conclusiva** só com 1 confirmada por evidência direta e concorrentes descartadas; senão **Inconclusiva**). Se não houve análise de trace individual, declare explicitamente em `note`.
-- **Trilha Infra / Segurança / Alertas:** (1) linha do tempo e ativos impactados; (2) cruzamento real de evidências (aplicabilidade CVE por SO/checks, contagem de alertas perdidos em 7 d, curva de disco > 85%, rotas 200/5xx de scanners); (3) **3 a 5 hipóteses testadas** com evidências numéricas desta coleta; (4) conclusão e ações.
-- **Representação visual obrigatória em TODA INV (na Page e no chat):**
-  - `mermaidFlow`: diagrama Mermaid completo do fluxo de requisições/trace (root span, caminho crítico, erros em vermelho, gargalos em amarelo, chamadas repetitivas agrupadas e desfecho) ou cadeia causal (Trilha Infra/Segurança/Alertas).
-  - `mermaidHyps`: diagrama Mermaid (`flowchart TD`) da árvore de hipóteses (`Sintoma → H1..Hn` com status + evidência curta `→ Causa Raiz → Ações`).
-  - `steps[]`: passos estruturados para `.steps` com variantes `ok` (saudável/verde), `warn` (atenção/amarelo), `err` (erro/vermelho) ou padrão.
-  - `hyps[]`: hipóteses estruturadas para `.hyp` (`{t, label, sev, text}` com rótulo `Confirmada` / `Plausível` / `Possível` / `Descartada` e evidência).
+### Gatilhos e priorização (teto de 8 investigações)
+Dispare uma Investigação (`INV-001…`) para cada item elegível abaixo, sem duplicar alvo + mesma causa:
+1. Todos os achados **Críticos**.
+2. Todo serviço APM com taxa de erro ≥ 5% (ou ≥ 1% com mais de 100 erros em 7 dias), p95/p99 +50% frente à semana anterior ou p95 > 1 segundo em endpoint HTTP, ou story Watchdog de erro/latência.
+3. Todos os achados **Altos** (Segurança, Confiabilidade, Alertas, Infraestrutura ou Synthetics).
+4. Qualquer problema novo descoberto por uma hipótese de outra investigação.
+
+- **Priorização acima de 8 investigações:** 1º Críticos → 2º APM de produção → 3º Segurança Altos → 4º Confiabilidade e Alertas Altos.
+
+### Trilha APM (problemas de aplicação, erro, latência ou Watchdog)
+1. Quantifique o sintoma e a série temporal (`aggregate_spans` com `interval`) comparando com a semana anterior.
+2. Recorte por `resource_name`, `@http.status_code`, `@error.type`, `@error.message`, `env`, `host`, `version`, porta, IP e User-Agent.
+3. Analise **3 a 5 traces reais** via `get_datadog_trace` (root span, caminho crítico, spans com erro ou maior latência, chamadas repetitivas N+1 agrupadas e desfecho).
+4. Teste de fato **3 a 6 hipóteses** com queries e números desta coleta (`Confirmada`, `Plausível`, `Possível` ou `Descartada`).
+5. Tente inspecionar o código via GitHub MCP no commit das spans (sem acesso: `NV` com motivo).
+6. Feche a conclusão: **Conclusiva** apenas com 1 hipótese confirmada por evidência direta e concorrentes descartadas; caso contrário, **Inconclusiva**.
+
+### Trilha Infraestrutura, Segurança e Alertas (achados não-APM)
+1. Mapeie linha do tempo, recorrência e lista exata de ativos impactados.
+2. Cruze evidências concretas: aplicabilidade real de CVE nos checks/SO dos hosts; contagem de alertas perdidos em `source:alert` (7 dias); curva de crescimento de disco acima de 85%; rotas 200/5xx atingidas por scanners e efeito na taxa de erro.
+3. Teste de fato **3 a 5 hipóteses** com evidências numéricas desta coleta e conclua com causa raiz e ações priorizadas.
+
+### Representação visual obrigatória (na Page e no chat)
+- **Regra obrigatória para traces reais (`mermaidFlow`):**
+  - Sempre que a investigação analisar traces reais, gere o diagrama de fluxo de requisições com o **root span**, o **caminho crítico**, os **spans com erro (vermelho) ou maior latência (amarelo)**, as **chamadas repetitivas agrupadas** e o **desfecho**.
+  - Se não houve análise de trace individual, declare explicitamente em `note` e use `mermaidFlow` para a cadeia causal.
+- **`mermaidHyps`:** diagrama Mermaid (`flowchart TD`) da árvore de hipóteses (`Sintoma → H1..Hn` com status e evidência curta `→ Causa Raiz → Ações`).
+- **`steps[]`:** passos estruturados para `.steps` (entrada/root, serviços ou monitores envolvidos e desfecho) com variantes `ok` (verde), `warn` (amarelo), `err` (vermelho) ou padrão.
+- **`hyps[]`:** hipóteses estruturadas para `.hyp` (`{t, label, sev, text}` com rótulo `Confirmada`, `Plausível`, `Possível` ou `Descartada` e severidade coerente).
 
 ---
 
-## Fase 4 · Score Determinístico (BP-30), Contrato `src/data.ts` e Gate Node
+## 7. Fase 4 · Sistema de Pontuação (Score BP-30) e Severidades
 
-### 4.1 Score de Maturidade Real (nunca inventado nem qualitativo)
-- **Fórmula determinística (`0–100` por serviço APM com tráfego):** `Math.round(100 × soma pesos ✓ ÷ soma pesos aplicáveis)` (`NV` ou `'—'` fora do denominador).
-- **18 critérios (`CRIT`, 100 pts):**
-  - **Sinais (35):** Unified tags 5 (BP-05), Logs↔Trace 10 (COR), Runtime 5 (BP-16), Profiler 5 (BP-17), Propagação 5 (BP-15), RUM↔APM 5 (BP-14, só frontend).
-  - **Alertas (35):** Monitor erro 10 + latência 5 (MON), SLO 5 (BP-04), On-call/equipe 5 (BP-21), No Data/mutes 5 (BP-01+20), Synthetics 5 (BP-12, só público).
-  - **Qualidade (15):** Erros HTTP 5 (BP-18, só HTTP), Cardinalidade 5 (BP-06), Sem dados sensíveis 5 (BP-19).
-  - **Governança (15):** Catálogo 5 (BP-29), Repositório 5 (COR), Deploys 5 (BP-23).
-- **Casos de borda:** 0 monitores = `✗` em No Data/mutes; serviço não-HTTP = `'—'` em Erros HTTP; 0 logs no Datadog = `✗` em Logs↔Trace.
-- **Agregação:** `meta.score.value` = média ponderada pelos hits 7 d (oficial); calcule `mediaSimples` (média aritmética dos serviços) e `concentracaoHits` (`{servico, pct, alerta: pct > 70}`). **Use `"Não calculado"` apenas se não houver serviços APM com tráfego ou faltarem os dados base** — nunca invente score nem use estimativa qualitativa para `meta.pillars` (os 4 pilares usam a mesma fórmula por pilar).
-- **Faixas (régua de 4 cores):** `0–39` Risco alto · `40–59` Em evolução · `60–79` Estável · `80–100` Maduro.
-- Preencha `meta.score.note` com a fórmula + ponderação/média simples (+ alerta se 1 serviço > 70% dos hits), `meta.score.levelNote` com o exemplo real calculado desta coleta (`'{servico}: X de Y pts aplicáveis = Z'`) e `meta.score.criteria` com os 18 critérios `CRIT` para renderização no bloco `"Como funciona o sistema de pontuação"`.
+### Score de Maturidade Determinístico (nunca inventado nem qualitativo)
+- **Fórmula por serviço APM com tráfego (0 a 100):** `Math.round(100 × soma dos pesos ✓ ÷ soma dos pesos aplicáveis)`. Critérios marcados como `NV` ou `'—'` saem do denominador.
+- **Distribuição dos 100 pontos (18 critérios `CRIT` detalhados na coluna `Peso no Score` da Seção 5):** **Sinais (35)** · **Alertas (35)** · **Qualidade (15)** · **Governança (15)**.
+- **Casos de borda:** serviço com 0 monitores recebe `✗` em `BP-01`+`BP-20`; serviço não-HTTP recebe `'—'` em `BP-18`; conta com 0 logs no Datadog recebe `✗` em Trace↔Logs.
+- **Agregação da conta:**
+  - `meta.score.value`: média ponderada pelos hits dos últimos 7 dias (score oficial). Use `"Não calculado"` apenas se não houver serviços APM com tráfego ou faltarem os dados base.
+  - `meta.pillars`: os 4 pilares calculados pela mesma fórmula determinística (nunca estimativa qualitativa).
+  - Calcule também `mediaSimples` (média aritmética dos serviços) e `concentracaoHits` (`{servico, pct, alerta: pct > 70}`).
+- **Régua de 4 níveis:** `0–39` Risco alto · `40–59` Em evolução · `60–79` Estável · `80–100` Maduro.
+- **Explicação na Page:** preencha `meta.score.note` (fórmula, ponderação, média simples e alerta se 1 serviço concentra > 70% dos hits), `meta.score.levelNote` (exemplo real desta coleta: `'{servico}: X de Y pontos aplicáveis = Z'`) e `meta.score.criteria` (os 18 critérios `CRIT`).
 
-### 4.2 Severidade, profundidade de fichas e contrato exato de `src/data.ts`
-| Severidade | Critério | Prazo SLA |
+### Níveis de Severidade e Prazos (SLA)
+Critérios específicos de cada item estão na Seção 5. Use esta tabela para classificação geral e prazos:
+
+| Severidade | Definição geral | Prazo (SLA) |
 |---|---|---|
-| Crítico | Perda total de detecção em prod, CVE aplicável corrigido ou exposição ativa | ≤ 7 d |
-| Alta | Alerta sem destinatário/perdido, prod sem monitor erro/latência, erro alto prod, Watchdog ongoing prod, host prod parado, SLO < 0%, público sem Synthetics, PII em claro, inativo Admin, mute sem fim, SPOF, disco > 85% sem monitor, check crítico erro, NTP > 60 s, scanner 200/5xx ou porta interna | ≤ 30 d |
-| Média | Ruído, `notifyNoData` ausente, falta de SLO, Synthetics pausado, correlação ausente, trace quebrado, HTTP mal classificado, mute > 30 d, 1 pessoa, prod sem monitor disco, NTP 1–60 s, scanner sem AAP, nuvem sem tags, dashboard público, fora catálogo, chaves > 90 d/> 1 ano, Admins excesso | ≤ 90 d |
-| Baixa | Higiene (nomes, tags, retenção, dashboards abandonados, catálogo < 60%, 1 location, inativos comuns, instrumentação complementar) | Próximo ciclo |
-| Info | Limite da revisão (`NV-001`) e contexto sem ação obrigatória | — |
-
-- **Profundidade mínima por ficha (`findings[]` + `extra[id]`):** ordene `findings[]` por severidade (`Crítico → Alta → Média → Baixa → Info`); IDs por categoria (`SEC-`, `APM-`, `MON-`, `SLO-`, `LOG-`, `INF-`, `SYN-`, `RUM-`, `USO-`, `GOV-`, `NV-001` para cobertura/NVs). Cada ficha DEVE ser completa e acionável (zero frase vaga de 1 linha):
-  - `findings[]`: `{id, sev, cat, title, evidence, impact, fix, resources[]}` (`title` com fato + número; `evidence`, `impact`, `fix` ≥ 80 chars reais; `resources[]` completo sem `"etc."`).
-  - `extra[id]`: `{ev[], why, steps[], done, conf}` — **`ev[]` com ≥ 2 fatos coletados com números e fontes**, `why` (≥ 100 chars), **`steps[]` com ≥ 3 passos práticos** incluindo comandos/variáveis `DD_*`/YAML reais, `done` (critério verificável na Datadog ≥ 60 chars) e `conf` (`"Alta/Média/Baixa · fonte"`). Deixe claro na UI/chat que `extra[id]` traz interpretação e recomendações do autor baseadas nos fatos coletados.
-- **Demais chaves exatas de `src/data.ts`:**
-  - `meta`: `{client, mcp, collectedAt, window, headline, bpTotal: 30, doneP1, doneP2, keyFindings, impact, score: {label, value, note, levelNote, mediaSimples?, concentracaoHits?, criteria?}, pillars: [[nome, Sev|'OK', 0-100]], quickWins: [[ação, fichaId, Sev, esforço]]}`. (`doneP2` usa `{verified}`; `keyFindings` = 4 pares `[negrito, texto]` das 4 maiores severidades; `impact` = 2 parágrafos; `headline` começa com `"Risco crítico"` ou `"Risco alto"` se houver ficha Crítico/Alta).
-  - `hosts[]`: `{name, up, apps, disk|null, ntp|null}` (ignorando loops `snap` em 100%).
-  - `services[]`: `{name, env, peak, err, lat}` (`peak` = hits/h 7 d em prod).
-  - `bps[]`: exatamente 30 itens `{id, name, st: 'OK'|'Crítico'|'Alta'|'Média'|'Baixa'|'NV', note}`.
-  - `investigations[]`: `{id, title, targetLabel, target, sev, status, mermaidFlow, mermaidHyps, steps[{cls, t, s}], note, hyps[{t, label, sev, text}]}`.
-
-### 4.3 Gate determinístico em Node (BLOQUEIA entrega se falhar!)
-Valide `src/data.ts` via Node antes do `pages build`. Se qualquer item falhar, corrija e reexecute:
-1. Contagens de `meta` (`doneP1`, `doneP2`, totais) batem exatamente com `findings`, `bps` (`bps.length === 30`), `hosts`, `services` e `investigations`.
-2. Todo achado (exceto `NV-001` Info) possui `extra[id]` cumprindo profundidade mínima (`ev.length >= 2`, `why >= 100`, `steps.length >= 3`, `done >= 60`, `conf` preenchido) e IDs únicos sem duplicidade.
-3. Todo Crítico e serviço APM elegível (mais Altos priorizados até 8) tem `INV` com `hyps.length >= 3`, `steps.length >= 3`, `mermaidFlow` e `mermaidHyps` não vazios.
-4. Score oficial, 4 pilares, `mediaSimples` e `levelNote` conferem por recálculo independente em Node.
-5. `grep` negativo em `src/data.ts` e `src/App.tsx` para `'execução anterior'`, `'recoleta'`, `'mudou desde'`, tokens, senhas, CPFs, e-mails completos de pessoas, IPs completos de clientes e URLs públicas de dashboard.
+| **Crítico** | Perda total de detecção em produção, CVE aplicável corrigido ou exposição ativa | `≤ 7 d` |
+| **Alta** | Impacto direto em disponibilidade, alertas perdidos/sem destino, risco alto de segurança ou produção sem cobertura essencial | `≤ 30 d` |
+| **Média** | Reduz capacidade de análise, gera ruído/custo relevante ou lacuna moderada de governança/segurança | `≤ 90 d` |
+| **Baixa** | Higiene operacional, padronização ou instrumentação complementar ausente | Próximo ciclo |
+| **Info** | Limites de cobertura da revisão (`NV-001`) e contexto sem ação obrigatória | `—` |
 
 ---
 
-## Fase 5 · Spec Visual Exata (`src/App.tsx`), Build e QA
+# PARTE 2 · Contrato Técnico da Grafana Page e Validação
 
-### 5.1 Tokens, tipografia, componentes e regra central da severidade
-- **Stack:** React nativo (`@grafana/pages`, `useUrlState` para `tab`, `sev`, `bp`); CSS inteiro em uma string `css` dentro de `style`, 100% escopado em `.dd`; **apenas variáveis `--grafana-page-*`** (sem pack externo, sem `pages.design.json`).
-- **Tokens de cor:** Crítico e Alta = `var(--grafana-page-error)` · Média = `var(--grafana-page-warning)` · Baixa = `#3274D9` (azul fixo para não confundir com OK) · Info = `var(--grafana-page-text-secondary)` · OK = `var(--grafana-page-success)` · NV = `var(--grafana-page-text-disabled)`. Superfícies: `surface`, `surface-secondary`, `background`; bordas: `border`, `border-strong`; `primary`/`primary-text`; `var(--grafana-page-radius)`; `font-monospace`. Textos secundários (`.lbl`, `th`, `.note`, `.fprev`, `.rl`, `.meterlbl`): `color-mix(in srgb, var(--grafana-page-text) 68%, transparent)` (68–70%) para garantir contraste.
-- **Tipografia e espaçamento:** `.dd` (`max-width:1240px`, `padding:32px 28px 56px`, `14px/1.5`, `font-variant-numeric:tabular-nums`); `h1` 26px (`line-height:1.2`, `letter-spacing:-.01em`); `h2` 17px (`margin:32px 0 14px`); `.sub` 13.5px (`max-width:900px`, secundária); `.lbl` 11px uppercase (`letter-spacing:.06em`, 600); `.big` 36px (`line-height:1.1`); `th` 11px uppercase (`letter-spacing:.05em`); `.mono` 12px monoespaçada.
-- **Componentes base:** `.card` (`surface`, borda `border-strong`, raio 12px, padding `20px 24px`, sombra `0 1px 3px rgba(0,0,0,.1)`; `button.card:hover` borda `primary` + `translateY(-2px)`); grids (`gap:20px`): `.g2` (`minmax(340px,1fr)`), `.g5` (`minmax(170px,1fr)`), `.g3` (`minmax(300px,1fr)`), `.hostgrid` (`minmax(300px,1fr)`, gap 16px), `.hyp` (`minmax(260px,1fr)`, gap 14px); `.tabs` sticky pílula no topo (`surface`, borda, raio 12px, `width:fit-content`, padding 6px, gap 4px; aba raio 8px, `8px 14px`, 13px/500; ativa `primary` 18% + 600 + `inset 0 -2px 0` primária; foco `outline:2px solid primary`); `.pill` (12px/600, `2px 10px`, 999px, `currentColor` 14% fundo / 40% borda); `.sevtxt` (12px uppercase/700, `letter-spacing:.06em`, colorido sem pill); `.bar` 8px (`border`, preenchimento `i` `transition:width .3s`), `.sbar` 14px, `.stack` 20px, `.ruler` 12px; `.btn` (raio 8px, `6px 14px`, `aria-pressed=true` fundo primário); `.search` (`min-width:220px`); `.note` 12px (`margin-top:8px`); `.chip` (mono 11px, raio 6px, `surface-secondary`, borda).
-- **Regra central da severidade:** severidade aparece como **faixa lateral colorida (6px)**, não como pill:
-  - `.sev`: `position:relative; overflow:hidden; padding-left:30px` com `::before` 6px altura total usando `background:var(--sc)` (`style={{"--sc": sevColor[sev]}}`) em fichas, cards de severidade, Principais riscos e hipóteses.
-  - `.srow`: `td:first-child { box-shadow: inset 6px 0 0 var(--sc); padding-left: 18px }`.
-  - Rótulo em texto colorido (`SevTxt`). **Não** mostrar pill de severidade nas tabelas de Cobertura, Verificações e Score (Score mostra só o prazo). Pill aparece apenas em cabeçalho de investigação, hipótese e pilares.
-- **Duas extensões pontuais no template (aplicar 1 vez em `src/App.tsx` e depois congelar):**
-  1. **Mermaid nas Investigações:** renderizar `mermaidFlow` e `mermaidHyps` via biblioteca `mermaid` sincronizada ao tema `--grafana-page-*` em container com scroll horizontal, mantendo `.steps` e `.hyp` logo abaixo (fallback limpo sem texto cru/erro se o pacote não carregar).
-  2. **Bloco `"Como funciona o sistema de pontuação"` na aba `Score & Maturidade`:** card limpo (`.card`) mostrando fórmula, tabela dos 18 critérios `meta.score.criteria` agrupada por pilar e o exemplo real da coleta.
+## 8. Contrato de Dados (`src/data.ts`) e Profundidade das Fichas
 
-### 5.2 Estrutura fixa das 6 abas (`useUrlState`: `tab`, `sev`, `bp`)
-Ordem e slugs: `resumo` (**Resumo Executivo**) · `score` (**Score & Maturidade**) · `investigacoes` (**Investigações**) · `achados` (**Achados**) · `cobertura` (**Cobertura & Infra**) · `verificacoes` (**Verificações**).
+### Mapeamento exato `Campo → Origem` em `src/data.ts`
+| Campo em `src/data.ts` | Origem e regra de preenchimento |
+|---|---|
+| `meta.client`, `meta.mcp` | Nome do cliente e nome exato do servidor MCP (`{mcpName}`). |
+| `meta.collectedAt`, `meta.window` | Data/hora de início e fim no fuso `America/Sao_Paulo` (escrito) e janela (`'7 d'`). |
+| `meta.doneP1` | Contagens exatas dos 8 itens de inventário (Seção 4). |
+| `meta.doneP2` | Total de BPs (`30`), quantas têm resultado (`{verified}`) e quantas ficaram `NV`. |
+| `meta.keyFindings` | 4 pares `[negrito, texto]` das 4 fichas de maior severidade, com número real e consequência. |
+| `meta.impact` | 2 parágrafos: efeito prático dos riscos principais e prioridade de correção. |
+| `meta.headline` | Frase de risco geral (`"Risco crítico"` se houver ficha Crítico; `"Risco alto"` se houver ficha Alta). |
+| `meta.score` | `{label, value, note, levelNote, mediaSimples?, concentracaoHits?, criteria?}` (Seção 7). |
+| `meta.pillars` | 4 itens `[[nome, Sev \| 'OK', 0-100]]` calculados deterministicamente por pilar. |
+| `meta.quickWins` | Ações das fichas Crítico, Alta e Média: `[[ação, fichaId, Sev, esforço]]` (prazo do SLA; esforço: `Baixo`, `Médio` ou `Alto`). |
+| `findings[]` | `{id, sev, cat, title, evidence, impact, fix, resources[]}`, 1 ficha por problema, ordenada por severidade (`NV-001` para limites/NVs). |
+| `extra[id]` | `{ev[], why, steps[], done, conf}` — análise e recomendações do autor sobre os fatos coletados (sinalizar na UI e no chat). |
+| `hosts[]` | `{name, up, apps, disk \| null, ntp \| null}` (ignorando loops `snap` em 100%). |
+| `services[]` | `{name, env, peak, err, lat}` (`peak` = hits/h em 7 dias em `env:prod`; série vazia = `"sem dado"`). |
+| `bps[]` | Exatamente 30 itens `{id, name, st: 'OK' \| 'Crítico' \| 'Alta' \| 'Média' \| 'Baixa' \| 'NV', note}`. |
+| `investigations[]` | `{id, title, targetLabel, target, sev, status, mermaidFlow, mermaidHyps, steps[{cls, t, s}], note, hyps[{t, label, sev, text}]}`. |
+
+### Profundidade mínima obrigatória por ficha (`findings[]` e `extra[id]`)
+Use IDs por categoria (`SEC-`, `APM-`, `MON-`, `SLO-`, `LOG-`, `INF-`, `SYN-`, `RUM-`, `USO-`, `GOV-`, `NV-001`). Nenhuma ficha pode ter texto genérico de 1 linha:
+- **`findings[]`:** `title` com fato objetivo e número real; `evidence`, `impact` e `fix` com ≥ 80 caracteres cada; `resources[]` completo sem `"etc."`.
+- **`extra[id]`:**
+  - `ev[]` com ≥ 2 fatos coletados contendo números e fontes; `why` com ≥ 100 caracteres;
+  - `steps[]` com ≥ 3 passos práticos (incluindo comandos, variáveis `DD_*` ou YAML reais);
+  - `done` com critério verificável na Datadog (≥ 60 caracteres) e `conf` no formato `"Alta/Média/Baixa · fonte"`.
+
+---
+
+## 9. Gate Determinístico em Node (Validação Obrigatória)
+
+Execute um script Node validando `src/data.ts` **antes** do `pages build`. Se qualquer item falhar, corrija e reexecute antes de entregar:
+
+1. **Contagens consistentes:** totais em `meta` (`doneP1`, `doneP2`, resumo) batem exatamente com `findings`, `bps` (`bps.length === 30`), `hosts`, `services` e `investigations`.
+2. **Profundidade e não duplicidade:** todo achado (exceto `NV-001` Info) possui `extra[id]` cumprindo os mínimos da Seção 8 (`ev.length >= 2`, `why >= 100`, `steps.length >= 3`, `done >= 60`, `conf` preenchido), com IDs únicos e sem duplicidade.
+3. **Investigações e diagramas:** todo Crítico e serviço APM elegível (mais Altos priorizados até o teto de 8) tem `INV` com `hyps.length >= 3`, `steps.length >= 3`, `mermaidFlow` e `mermaidHyps` não vazios.
+4. **Recálculo independente do Score:** o score oficial, os 4 pilares, `mediaSimples` e `levelNote` conferem por recálculo independente em Node.
+5. **Privacidade e ausência de histórico:** `grep` negativo em `src/data.ts` e `src/App.tsx` para `'execução anterior'`, `'recoleta'`, `'mudou desde'`, tokens, senhas, CPFs, e-mails completos de pessoas, IPs completos de clientes e URLs públicas de dashboard.
+
+---
+
+## 10. Contrato Visual da Page (`src/App.tsx`)
+
+### 10.1 Princípios de estilo e regra central da severidade
+- **Estilização nativa:** `@grafana/pages` (`useUrlState` para `tab`, `sev`, `bp`), CSS escopado em `.dd` usando exclusivamente variáveis `--grafana-page-*`, sem pack externo, `pages.design.json` nem tema Datadog.
+- **Tokens de severidade:** Crítico e Alta = `var(--grafana-page-error)` · Média = `var(--grafana-page-warning)` · Baixa = `#3274D9` (azul fixo para diferenciar de OK) · Info = `var(--grafana-page-text-secondary)` · OK = `var(--grafana-page-success)` · NV = `var(--grafana-page-text-disabled)`.
+- **Regra da faixa lateral (6px):** severidade aparece como faixa lateral colorida (`.sev` em cards; `.srow` em linhas de tabela) com texto colorido `SevTxt`. Não usar pill de severidade nas tabelas de Cobertura, Verificações e Score (pills apenas em cabeçalho de investigação, hipótese e pilares).
+- **Responsividade e acessibilidade:** layout responsivo até `400 px` (breakpoint `720 px`), `tabular-nums` em números, foco visível e `prefers-reduced-motion`.
+
+### 10.2 Estrutura fixa das 6 abas
+Slugs e ordem obrigatória: `resumo` (**Resumo Executivo**) · `score` (**Score & Maturidade**) · `investigacoes` (**Investigações**) · `achados` (**Achados**) · `cobertura` (**Cobertura & Infra**) · `verificacoes` (**Verificações**).
 
 1. **Resumo Executivo (`resumo`):**
-   - **Hero:** card com gradiente `135deg` de `error` 14% → `surface`, ícone circular 44px `"!"`, `.lbl` `"Classificação geral"`, título 20px/700 (`meta.headline`) e linha de contagem (`N fichas · c Crítico · a Alta · … · y de 30 BPs com resultado · k investigações conclusivas`).
-   - **"Resumo da revisão":** um único `.card.narr` com 3 blocos empilhados separados por `border-top:1px solid rgba(204,204,220,.12)` (margem 18px, padding 16px): *O que foi feito* (2 parágrafos), *Principais achados* (4 itens com início em negrito) e *Impacto na observabilidade* (2 parágrafos) + `.note` de instantâneo estático.
-   - **"Achados por severidade":** 5 cards `.g5` (`button.card.sev`) clicáveis (rótulo, `.big` colorido, `% · prazo`, `.bar`), filtrando e abrindo `achados`.
-   - **"Distribuição":** `.g2` — esquerda: donut SVG 150px (`r=52`, `stroke-width=18`, total + `"achados"` no centro, `role="img"` e `aria-label`, legenda `Sev: n (x%)`); direita: barras empilhadas categoria × severidade (`minmax(90px,150px) 1fr 28px`).
-   - **"Principais riscos":** 4 cards `.g2` com `.sev`, número, `SevTxt`, título peso 600 e `.note` com evidência.
-2. **Score & Maturidade (`score`):** `.g2` — esquerda: rótulo, `.big` (score real ou `"Não calculado"`), `.note` (fórmula + média simples + alerta > 70%), `.ruler` 4 cores (`Risco alto`, `Em evolução`, `Estável`, `Maduro`), `levelNote` (exemplo real); direita: 4 pilares (nome, pill, barra 8px). Abaixo: bloco `"Como funciona o sistema de pontuação"` (tabela dos 18 critérios `CRIT`) + `"Plano de ganho rápido"` (tabela `#`, Ação, Ficha, Prazo SLA, Esforço `.eff`, `.srow`).
-3. **Investigações (`investigacoes`):** 1 card por INV (`INV-xxx · …`), `.fhead` (`Alvo/Causa raiz` à esquerda, pill severidade + status à direita), diagramas **Mermaid (`mermaidFlow` + `mermaidHyps`)**, fluxo `.steps` (`.step` numerado por CSS counter em círculo 20px; variantes `ok`/`warn`/`err` fundo 12% + borda), `.note` de limites e hipóteses `.hyp`.
-4. **Achados (`achados`):** filtros de severidade (botões `.btn` com bolinha de cor + contagem) + `"x de N fichas · ordenadas por severidade"`; `FindingCard` colapsável pelo cabeçalho inteiro (`role="button"`, `tabIndex={0}`, Enter/Espaço, sufixo `"Prazo ≤ 30 d ▾/▴"`). Fechada: ID `.mono`, `SevTxt`, categoria, título 16px/600, prévia `.fprev` (impacto). Aberta (`.zones`, gap 14px, linha divisória): Evidência (lista), Por que importa, Como corrigir (`ol.steps2`), Critério de conclusão, Recursos afetados (`.chip`) e `.note` (`"Confiança: … · Prazo sugerido: …"`). **Sem botões `"Expandir"` nem `"Copiar"`**.
-5. **Cobertura & Infra (`cobertura`):** Matriz de serviços prod (`Serviço`, `Env`, pico hits/h c/ mini barra 120px, Monitor erro e Monitor latência `✔ Sim`/`✘ Não` em verde/vermelho, `.srow`); Grid `.hostgrid` de hosts (nome `.mono`, pill Ativo/Parado, apps, disco >85% vermelho / >70% amarelo / verde, NTP >1 s amarelo, `NV` se `null`) + `.note` de limites (disco 85%, NTP 1 s, loops snap ignorados).
-6. **Verificações (`verificacoes`):** Card resumo `.stack` proporcional a 30 (OK, Crítico, Alta, Média, Baixa, NV) + legenda; filtros por resultado + `.search`; tabela `ID`, `Verificação`, `Nota` (sem coluna de resultado, só `.srow`); `.note` explicando `NV`.
-- **Responsivo (`@media (max-width:720px)`):** padding `16px 12px 40px`; `h1` 21px, `h2` 16px; `.tabs` faixa rolável (`flex-wrap:nowrap`, `overflow-x:auto`, sem barra, `margin:0 -12px`, sem raio); `.g5` 2 cols; `.g2`/`.hostgrid`/`.hyp` 1 col; `.step` `flex-basis:100%`; `.card` `14px 16px`; `.big` 28px; `.row` `90px 1fr 24px`; `.search` `100%`. Incluir `@media (prefers-reduced-motion:reduce){.dd *{transition:none!important}}`.
+   - Hero de classificação geral (`meta.headline` + contagens) e narrativa `.card.narr` em 3 blocos (*O que foi feito*, *Principais achados*, *Impacto na observabilidade*) + nota de instantâneo estático.
+   - 5 cards clicáveis por severidade filtrando `achados`, distribuição (donut SVG + barras empilhadas categoria × severidade) e 4 cards de Principais riscos.
+2. **Score & Maturidade (`score`):** Score real (ou `"Não calculado"`), régua de 4 níveis, 4 pilares com barras, bloco `"Como funciona o sistema de pontuação"` (fórmula, tabela `CRIT` e exemplo real) e tabela `"Plano de ganho rápido"` com esforço e prazo SLA.
+3. **Investigações (`investigacoes`):** 1 card por INV com diagramas **Mermaid (`mermaidFlow` e `mermaidHyps`)**, fluxo `.steps` (`ok`, `warn`, `err`), nota de limites e hipóteses `.hyp`.
+4. **Achados (`achados`):**
+   - Filtros por severidade + `FindingCard` colapsável pelo cabeçalho inteiro (`role="button"`, Enter/Espaço, **sem botões `"Expandir"` nem `"Copiar"`**).
+   - Quando aberta, exibe Evidência, Por que importa, Como corrigir (`ol.steps2`), Critério de conclusão, Recursos afetados (`.chip`) e nota de confiança/prazo.
+5. **Cobertura & Infra (`cobertura`):** Matriz de serviços de produção (pico hits/h + Monitor de erro e latência `✔ Sim`/`✘ Não`) e grid de hosts (status, apps, disco > 85% vermelho / > 70% amarelo / verde, NTP > 1 segundo amarelo, `NV` se `null`, nota de limites).
+6. **Verificações (`verificacoes`):** barra `.stack` proporcional a 30, filtros + busca e tabela (`ID`, `Verificação`, `Nota`) com faixa `.srow` (sem coluna de resultado).
 
-### 5.3 Build, capturas obrigatórias e resposta no chat
-1. Execute `pages build`, aguarde conclusão sem erros e capture screenshots de **TODAS as 6 abas** em **desktop**, **400 px** (mobile) e **tema claro**, usando seletores únicos (ex.: `#root .tab:nth-child(N)`): Achados com um filtro ativo e 1 ficha aberta, e Investigações exibindo Mermaid + `.steps` + `.hyp`. Corrija qualquer corte, sobreposição ou erro visual antes de responder.
-2. **Publicação:** rascunho por padrão; só publique se o usuário pedir (perguntando pasta ou link não listado).
-3. **Resposta no chat** (breve, PT-BR, ordem fixa):
-   1. MCP Server (`{mcpName}`) e link/status da Page (rascunho ou publicada).
+### 10.3 Extensões pontuais do template (congelar após aplicar)
+Se `src/App.tsx` copiado da Page template ainda não possuir os 2 itens abaixo, incorpore-os uma única vez e mantenha `src/App.tsx` congelado nas execuções seguintes:
+1. Renderização de `mermaidFlow` e `mermaidHyps` via `mermaid` sincronizado ao tema `--grafana-page-*` (scroll horizontal e fallback limpo sem texto cru ou erro se o pacote não carregar).
+2. Bloco `.card` `"Como funciona o sistema de pontuação"` na aba `Score & Maturidade` exibindo fórmula, tabela dos 18 critérios `meta.score.criteria` por pilar e exemplo real.
+
+---
+
+## 11. Capturas Obrigatórias, Entrega e Resposta no Chat
+
+1. **Capturas obrigatórias após o build:**
+   - Capture screenshots das **6 abas** em **desktop**, **400 px** (mobile) e **tema claro** usando seletores únicos (exemplo: `#root .tab:nth-child(N)`).
+   - Confira Achados (com filtro ativo e 1 ficha aberta) e Investigações (Mermaid + `.steps` + `.hyp`), corrigindo qualquer corte ou sobreposição antes de responder.
+2. **Entrega:** entregue sempre como rascunho; publique somente se o usuário pedir (perguntando antes pasta ou link não listado).
+3. **Resposta no chat** (breve, em português do Brasil, nesta ordem fixa):
+   1. Servidor MCP (`{mcpName}`) e link/status da Page (rascunho ou publicada).
    2. **Comprovação do Gate:** `'30/30 BPs verificadas ({verified} com resultado, {nv} NV) · {qtdInv} INVs · {qtdFindings} fichas validadas · build + capturas desktop/400px/tema claro OK'`.
    3. Score da conta (valor real ou `"Não calculado"`, 4 pilares, média simples e alerta > 70% se aplicável) e principal ação de ganho rápido.
-   4. Achados por severidade e os 3 mais urgentes (lembrando que `extra[id]` traz recomendações do autor sobre fatos coletados).
-   5. Investigações: alvo, status, causa raiz e **diagramas Mermaid completos** (fluxo do trace/investigação + árvore de hipóteses).
-   6. O que ficou `NV` (APIs ausentes no MCP) e, **somente no chat** (se houver snapshot anterior), o que mudou desde a execução anterior.
+   4. Achados por severidade e os 3 mais urgentes (lembrando que `extra[id]` contém análise e recomendações do autor sobre fatos coletados).
+   5. Investigações: alvo, status, causa raiz e **diagramas Mermaid completos** (fluxo do trace/investigação e árvore de hipóteses).
+   6. Itens que ficaram `NV` (APIs ausentes no MCP) e, **somente no chat** (se houver snapshot anterior), o que mudou desde a execução anterior.
